@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from "react";
 import type {Connection,ConnectionProvider} from "../lib/provider-vault";
 import type {SpaceMessage} from "../lib/agent-space";
 import type {Run} from "../lib/ledger";
+import KnowledgeLibrary from "./KnowledgeLibrary";
 import {ChatTranscript} from "./AIChatView";
 
 const labels:Record<ConnectionProvider,string>={openai:"OpenAI",xai:"Grok · xAI",groq:"Groq",gemini:"Gemini",external:"External chatbot"};
@@ -93,6 +94,7 @@ export default function SpacesView({runs,inspect,onChanged}:{runs:Run[];inspect:
     <div className="heading"><div><div className="eyebrow">AGENT WORKSPACE</div><h1>Spaces</h1><p>Each agent has a place to receive prompts and respond.</p></div>
       <button className="primary" onClick={()=>{setAdding(true);setNotice("");}}>Add space</button></div>
     {notice&&<div role="status" className="success">{notice}<button onClick={()=>setNotice("")} aria-label="Dismiss">×</button></div>}
+    <KnowledgeLibrary/>
     <div className="spaceslayout">
       <section className="panel info spaceindex"><h2>Agents</h2>
         {spaces.map(c=><button key={c.id} className={active===c.id&&!adding?"item chosen":"item"} onClick={()=>choose(c.id)}><b>{c.name}</b><small>{labels[c.provider]} · {c.id.slice(0,6)}</small></button>)}

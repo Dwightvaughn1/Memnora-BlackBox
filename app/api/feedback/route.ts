@@ -1,12 +1,12 @@
 import {env} from "cloudflare:workers";
-import {getChatGPTUser} from "../../chatgpt-auth";
+import {getChatGPTUser,isWorkspaceOwner} from "../../chatgpt-auth";
 import {connectionRows,connectionSecret} from "../../../lib/provider-vault";
 import {askModel,type Turn} from "../../../lib/feedback";
 import {append,digest,redact,verify,type EventRecord,type Run} from "../../../lib/ledger";
 export const dynamic="force-dynamic";
 export async function POST(req:Request) {
   const user=await getChatGPTUser();
-  if(!user||!env.DB||!env.BLACKBOX_VAULT_KEY)return Response.json({error:"Sign in and configure key storage first."},{status:401});
+  if(!isWorkspaceOwner(user)||!user||!env.DB||!env.BLACKBOX_VAULT_KEY)return Response.json({error:"Sign in and configure key storage first."},{status:401});
   if(!req.headers.get("content-type")?.includes("application/json") || (req.headers.get("origin")&&req.headers.get("origin")!==new URL(req.url).origin))
     return Response.json({error:"Invalid request."},{status:403});
   try {

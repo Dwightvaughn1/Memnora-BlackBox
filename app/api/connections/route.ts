@@ -4,16 +4,13 @@ import {addConnection,connectionRows,removeConnection,replaceConnectionKey,conne
 import {parseKeyInput} from "../../../lib/key-input";
 import {defaultModels,checkConnection} from "../../../lib/feedback";
 export const dynamic="force-dynamic";
-function configuredKey(p:string) {
-  return p==="openai"?env.OPENAI_API_KEY:p==="grok"?env.XAI_API_KEY:p==="groq"?env.GROQ_API_KEY:p==="gemini"?env.GEMINI_API_KEY:undefined;
-}
 export async function GET() {
   const user=await getChatGPTUser();
   if(!user||!env.DB)return Response.json({error:"Sign in first."},{status:401});
   try {
     const connections=await connectionRows(env.DB,user.userId);
     const legacy=[...new Set([...(await keyRows(env.DB,user.userId)).map(r=>r.provider),
-      ...(["openai","grok","groq","gemini"] as const).filter(p=>!!configuredKey(p))])];
+      ])];
     return Response.json({connections,legacy,available:!!env.BLACKBOX_VAULT_KEY,defaults:defaultModels},{headers:{"Cache-Control":"no-store"}});
   }catch{return Response.json({error:"Connection storage unavailable."},{status:500});}
 }
@@ -62,7 +59,7 @@ export async function POST(req:Request) {
     if(!/^[a-zA-Z0-9._:/-]{1,120}$/.test(model))return Response.json({error:"Enter a valid model ID."},{status:400});
     const legacyProvider=b.provider==="xai"?"grok":b.provider;
     const key=b.legacy===legacyProvider && ["openai","grok","groq","gemini"].includes(b.legacy)
-      ?(await readProvider(env.DB,env.BLACKBOX_VAULT_KEY,user.userId,b.legacy as "openai"|"grok"|"groq"|"gemini"))||configuredKey(b.legacy):b.key?.trim();
+      ?(await readProvider(env.DB,env.BLACKBOX_VAULT_KEY,user.userId,b.legacy as "openai"|"grok"|"groq"|"gemini")):b.key?.trim();
     const parsed=parseKeyInput(key||"",b.provider);
     if(parsed.error)return Response.json({error:parsed.error},{status:400});
     const connection=await addConnection(env.DB,env.BLACKBOX_VAULT_KEY,user.userId,{name:b.name.trim(),provider:b.provider,model},parsed.key);

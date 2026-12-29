@@ -2,22 +2,30 @@
 import { useEffect, useState, useRef } from "react";
 import { Activity, Archive, ArrowDownToLine, ArrowRight, Box, Check, ChevronRight, Database, FileText, Fingerprint, GitBranch, Layers3, MessageCircle, LockKeyhole, Menu, Play, Radio, ShieldCheck, Sparkles, X } from "lucide-react";
 import { exportMemnoraSession, type Run } from "../lib/ledger";
+import HackathonHome from "./HackathonHome";
 import ResultsView from "./ResultsView";
 import HealthView from "./HealthView";
 import DemoView from "./DemoView";
+import MekoAuditPublisher from "./MekoAuditPublisher";
 import ModelReviewView from "./ModelReviewView";
 import ModelSpacesView from "./ModelSpacesView";
 import AIChatView from "./AIChatView";
 import SpacesView from "./SpacesView";
+import PoBoxView from "./PoBoxView";
+import PoBoxCatalog from "./PoBoxCatalog";
+import VideoGuide,{guideSteps} from "./VideoGuide";
 
-type Section = "Spaces" | "AI chat" | "Model spaces" | "Model review" | "Hackathon demo" | "Live status" | "Results" | "Overview" | "Hot Ledger" | "Cold Ledger" | "Memory" | "Architecture" | "Connection";
+type Section = "Hackathon" | "Owner controls" | "Video guide" | "PO Box" | "Spaces" | "AI chat" | "Model spaces" | "Model review" | "Workflows" | "Live status" | "Results" | "Overview" | "Hot Ledger" | "Cold Ledger" | "Memory" | "Architecture" | "Connection";
 const nav: {name:Section; icon:typeof Activity}[] = [
-  {name:"Overview",icon:Activity},{name:"Hackathon demo",icon:Play},{name:"Results",icon:FileText},{name:"Spaces",icon:MessageCircle},{name:"Live status",icon:Activity},{name:"Hot Ledger",icon:Radio},{name:"Cold Ledger",icon:Archive},
-  {name:"Memory",icon:Database},{name:"Architecture",icon:GitBranch},{name:"Connection",icon:LockKeyhole}
+  {name:"Hackathon",icon:Sparkles},
+  {name:"Overview",icon:Activity},{name:"Video guide",icon:Play},{name:"PO Box",icon:Box},{name:"Workflows",icon:Play},{name:"Results",icon:FileText},{name:"Spaces",icon:MessageCircle},{name:"Live status",icon:Activity},{name:"Hot Ledger",icon:Radio},{name:"Cold Ledger",icon:Archive},
+  {name:"Memory",icon:Database},{name:"Architecture",icon:GitBranch},{name:"AI chat",icon:MessageCircle},{name:"Model spaces",icon:Layers3},{name:"Model review",icon:ShieldCheck},{name:"Connection",icon:LockKeyhole}
 ];
 const initialPrompt="Retrieve the Memnora BlackBox payment approval rule. Can a $750 payment proceed without human approval?";
 export default function Home() {
-  const [section,setSection]=useState<Section>("Overview");
+  const [section,setSection]=useState<Section>("Hackathon");
+  const [profile,setProfile]=useState<{signedIn:boolean;owner:boolean;extras:boolean}|null>(null);
+  const [guideIndex,setGuideIndex]=useState<number|null>(null);
   const [runs,setRuns]=useState<Run[]>([]);
   const [selected,setSelected]=useState("");
   const [configured,setConfigured]=useState(false);
@@ -39,9 +47,24 @@ export default function Home() {
   const [raw,setRaw]=useState("");
   const [valid,setValid]=useState<string>("");
   const current=runs.find(r=>r.id===selected) || (section==="Results" && !selected ? undefined : runs.find(r=>section==="Cold Ledger"?r.archived:section==="Hot Ledger"?!r.archived:true));
-  useEffect(()=>{ fetch("/api/ledger").then(r=>r.json() as Promise<{error?:string;runs:Run[];configured:boolean}>).then(d=>{
-    if(d.error) setError(d.error); else {setRuns(d.runs);setConfigured(d.configured);setServerConfigured(d.configured);}
-  }).catch(()=>setError("Could not load the ledger. Please refresh.")).finally(()=>setLoading(false)); },[]);
+  useEffect(()=>{
+    fetch("/api/workspace-profile",{cache:"no-store"}).then(r=>r.json() as Promise<{signedIn:boolean;owner:boolean;extras:boolean}>)
+      .then(p=>{setProfile(p);if(!p.signedIn){setLoading(false);return;}
+        return fetch("/api/ledger",{cache:"no-store"}).then(r=>r.json() as Promise<{error?:string;runs:Run[];configured:boolean}>).then(d=>{
+          if(d.error)setError(d.error);else {setRuns(d.runs);setConfigured(d.configured);setServerConfigured(d.configured);}
+        });
+      }).catch(()=>setError("Could not load the workspace. Please refresh.")).finally(()=>setLoading(false));
+  },[]);
+  const extraSections:Section[]=["Overview","Live status","Cold Ledger","Memory","Architecture","AI chat","Model spaces","Model review"];
+  const showExtras=!!profile?.owner&&!!profile.extras;
+  async function shieldExtras(extras:boolean) {
+    try {
+      const r=await fetch("/api/workspace-profile",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({extras})});
+      if(!r.ok)throw new Error("Could not save owner settings.");
+      setProfile(p=>p?{...p,extras}:p);
+      setNotice(extras?"Owner tools are visible in your workspace.":"Owner tools are shielded.");
+    }catch(e){setError(e instanceof Error?e.message:"Could not save settings.");}
+  }
   async function post(body:object) {
     const res=await fetch("/api/ledger",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
     const data=await res.json() as {error?:string;run:Run;valid:boolean;datapacks:{id:string;name:string}[]}; if(!res.ok || data.error) throw new Error(data.error || "Request failed"); return data;
@@ -68,7 +91,19 @@ export default function Home() {
     const url=URL.createObjectURL(new Blob([JSON.stringify(exportMemnoraSession(current),null,2)],{type:"application/json"}));
     const a=document.createElement("a");a.href=url;a.download="memnora-session-"+current.id+".json";a.click();URL.revokeObjectURL(url);
   }
-  function go(s:Section){if(s==="Results")setSelected(current?.id??runs[0]?.id??"");if(s==="Hot Ledger"||s==="Cold Ledger"){const r=runs.find(r=>s==="Cold Ledger"?r.archived:!r.archived);setSelected(r?.id??"");}setSection(s);setMenu(false);setError("");setNotice("");setValid("");}
+  function go(s:Section){if((extraSections.includes(s)&&!showExtras)||(s==="Owner controls"&&!profile?.owner))return;if(s==="Results")setSelected(current?.id??runs[0]?.id??"");if(s==="Hot Ledger"||s==="Cold Ledger"){const r=runs.find(r=>s==="Cold Ledger"?r.archived:!r.archived);setSelected(r?.id??"");}setSection(s);setMenu(false);setError("");setNotice("");setValid("");}
+  function moveGuide(i:number) {
+    const step=guideSteps[i];if(!step)return;
+    setGuideIndex(i);go(step.section);
+    if(step.record) {
+      const suite=runs.find(r=>r.mode==="suite"&&r.events.some(e=>e.step==="Meko shared verification"));
+      const record=suite || runs.find(r=>r.mode==="suite") || runs.find(r=>r.mode==="handoff");
+      if(record)setSelected(record.id);
+    }
+    window.scrollTo({top:0,behavior:"smooth"});
+  }
+  const guide=guideIndex===null?null:guideSteps[guideIndex];
+  const guideTarget=guide&&guide.section===section?guide.target:"";
   function open(m:"run"|"import"){setError("");setModal(m);setMenu(false);}
   async function connectMeko() {
     setBusy(true);setError("");setNotice("");
@@ -119,6 +154,15 @@ export default function Home() {
       setRuns(old=>[...d.runs,...old]);setSelected(d.runs[0].id);setSection("Results");setValid("");setNotice("Ten synthetic audit scenarios saved.");
     } catch(e){setError(String(e instanceof Error?e.message:e));} finally{setBusy(false);}
   }
+  async function inspectMeko() {
+    if(!current)return;
+    setBusy(true);setError("");setNotice("");
+    try {
+      const d=await post({action:"inspect-meko",id:current.id,mekoKey,datapack:datapack||"default"});
+      setRuns(old=>old.map(r=>r.id===d.run.id?d.run:r));
+      setNotice("Meko lookup saved. Open Meko evidence lookup below.");
+    }catch(e){setError(e instanceof Error?e.message:"Meko lookup failed.");}finally{setBusy(false);}
+  }
   async function replay() {
     if(!current)return;
     try {
@@ -132,7 +176,7 @@ export default function Home() {
     setBusy(true);setError("");setNotice("");
     try {
       const d=await post({action:"observe-memnora"});
-      setRuns(old=>[d.run,...old]);setSelected(d.run.id);setValid("");setNotice("Live health observation saved.");
+      setRuns(old=>[d.run,...old]);setSelected(d.run.id);setValid("");setNotice("Latest health observation saved.");
     } catch(e){setError(String(e instanceof Error?e.message:e));} finally{setBusy(false);}
   }
   async function saveReview(status:"approved"|"declined",note:string) {
@@ -150,26 +194,38 @@ export default function Home() {
   }
   const visibleRuns=runs.filter(r=>section==="Hot Ledger"?!r.archived:section==="Cold Ledger"?r.archived:true);
   const events=current?.events??[];
-  return <div className="shell">
+  return <div className={"shell "+(guideTarget?"guidefocus-"+guideTarget:"")}>
     <aside className={"sidebar "+(menu?"shown":"")}>
       <div className="brand"><div className="brandmark"><Box size={25}/></div><div><strong>Memnora</strong><small>BLACKBOX</small></div></div>
       <div className="navlabel">WORKSPACE</div>
-      <nav>{nav.map(({name,icon:Icon})=><button key={name} className={section===name?"navactive":""} onClick={()=>go(name)}><Icon size={19}/><span>{name}</span>{section===name&&<ChevronRight size={15} className="navarrow"/>}</button>)}</nav>
-      <div className="sidefoot"><div className="avatar">DV</div><div><strong>Private workspace</strong><small>Memnora Enterprizes</small></div></div>
+      <nav>{nav.filter(({name})=>!extraSections.includes(name)||showExtras).map(({name,icon:Icon})=><button key={name} className={section===name?"navactive":""} onClick={()=>go(name)}><Icon size={19}/><span>{name}</span>{section===name&&<ChevronRight size={15} className="navarrow"/>}</button>)}</nav>
+      <div className="sidefoot"><div className="avatar"><LockKeyhole size={16}/></div><div><strong>Memnora workspace</strong><small>Hackathon edition</small></div></div>
+      {profile?.owner&&<button className="textbtn" onClick={()=>go("Owner controls")}><LockKeyhole size={13}/> Owner controls</button>}
     </aside>
     {menu&&<button className="scrim" aria-label="Close navigation" onClick={()=>setMenu(false)}/>}
     <main>
-      <header><button className="mobilemenu" aria-label="Open navigation" onClick={()=>setMenu(true)}><Menu size={22}/></button><div className="crumb">Workspace <ChevronRight size={14}/> <b>{section}</b></div><div className="private"><LockKeyhole size={14}/> Private</div></header>
+      <header><button className="mobilemenu" aria-label="Open navigation" onClick={()=>setMenu(true)}><Menu size={22}/></button><div className="crumb">Workspace <ChevronRight size={14}/> <b>{section}</b></div><div className="private"><ShieldCheck size={14}/> Hackathon</div></header>
       <div className="content">
+        {guideIndex!==null&&<VideoGuide index={guideIndex} onStart={()=>moveGuide(0)} onMove={moveGuide} onStop={()=>setGuideIndex(null)}/>}
+        {section==="Video guide"&&guideIndex===null&&<VideoGuide index={null} onStart={()=>moveGuide(0)} onMove={moveGuide} onStop={()=>setGuideIndex(null)}/>}
         {error&&<div className="alert" role="alert">{error}{error.includes("Sign in to access")&&<div className="actions"><a className="primary" href="/signin-with-chatgpt?return_to=%2F" target="_top">Sign in with ChatGPT</a></div>}</div>}
         {notice&&<div className="success" role="status"><Check size={16}/>{notice}<button onClick={()=>setNotice("")} aria-label="Dismiss"><X size={15}/></button></div>}
-        <div hidden={section!=="Model spaces"}><ModelSpacesView runs={runs} busy={busy} run={async(a,b,p)=>{await runFeedback(a,b,p);}} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/></div>
-        <div hidden={section!=="Model review"}><ModelReviewView runs={runs} busy={busy} complete={runModelReview} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/></div>
+        {section==="Hackathon"&&<HackathonHome go={go} signedIn={!!profile?.signedIn}/>}
+        {section==="Owner controls"&&profile?.owner&&<section className="panel info"><h1>Owner controls</h1>
+          <p>Extra tools are shielded from the public navigation. Your existing records and settings are preserved.</p>
+          <label className="connectlabel"><span><input type="checkbox" checked={showExtras} onChange={e=>shieldExtras(e.target.checked)}/> Show extra tools in my workspace</span></label>
+          <p className="note">This only changes your owner view. Public visitors keep the hackathon navigation.</p>
+        </section>}
+        {profile&&!profile.signedIn&&section!=="Hackathon"&&section!=="Video guide"&&<section className="panel info"><h2>Sign in to your workspace</h2><p>Connect your own tools and view your private records after signing in.</p><a className="primary" href="/signin-with-chatgpt?return_to=%2F" target="_top">Sign in with ChatGPT</a></section>}
+        {profile?.signedIn&&<>
+        {showExtras&&<div hidden={section!=="Model spaces"}><ModelSpacesView runs={runs} busy={busy} run={async(a,b,p)=>{await runFeedback(a,b,p);}} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/></div>}
+        {showExtras&&<div hidden={section!=="Model review"}><ModelReviewView runs={runs} busy={busy} complete={runModelReview} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/></div>}
+        {section==="PO Box"&&<PoBoxCatalog key={guideTarget==="workflow"?"workflow":"catalog"} initialTab={guideTarget==="workflow"?"workflow":"catalog"} openAgents={()=>go("Spaces")} openMemory={()=>go("Connection")} onChanged={refreshLedger} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/>}
         {section==="Spaces"&&<SpacesView runs={runs} onChanged={refreshLedger} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/>}
-        {section==="AI chat"&&<AIChatView runs={runs} selected={selected} busy={busy} send={runFeedback} select={setSelected} openSpaces={()=>go("Model spaces")}/>}
-        {section==="Hackathon demo"&&<DemoView hasKey={!!mekoKey.trim()} loadKey={key=>{setMekoKey(key);setDatapack("default");}} busy={busy} run={runHandoff} suite={runSuite} runs={runs} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/>}
+        {showExtras&&section==="AI chat"&&<AIChatView runs={runs} selected={selected} busy={busy} send={runFeedback} select={setSelected} openSpaces={()=>go("Model spaces")}/>}
+        {section==="Workflows"&&<><MekoAuditPublisher runs={runs} onChanged={refreshLedger} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/><DemoView hasKey={!!mekoKey.trim()||serverConfigured} loadKey={key=>{setMekoKey(key);setDatapack("default");}} busy={busy} run={runHandoff} suite={runSuite} runs={runs} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/></>}
         {section==="Live status"&&<HealthView runs={runs} observe={observeMemnora} busy={busy} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/>}
-        {section==="Results"&&<ResultsView runs={runs} current={current} select={id=>{setSelected(id);setValid("");}} review={saveReview} verify={check} exportRun={exportRun} busy={busy} valid={valid} archive={archiveRun} replay={replay} exportSession={exportSession} start={()=>open("run")}/>}
+        {section==="Results"&&<ResultsView inspectMeko={inspectMeko} runs={runs} current={current} select={id=>{setSelected(id);setValid("");}} review={saveReview} verify={check} exportRun={exportRun} busy={busy} valid={valid} archive={archiveRun} replay={replay} exportSession={exportSession} start={()=>open("run")}/>}
         {(section==="Overview"||section==="Hot Ledger"||section==="Cold Ledger")&&<>
           <div className="heading"><div><div className="eyebrow"><span className="pulse"/> DECISION WORKSPACE</div><h1>{section==="Overview"?"BlackBox Console":section}</h1><p>{section==="Overview"?"Inspect the context, actions and evidence behind every decision.":section==="Hot Ledger"?"Review recently recorded agent operations and their inputs.":"Inspect persisted records, verify their hash chains and export evidence."}</p></div>
           <button className="primary" onClick={()=>open("run")}><Play size={16}/> New run</button></div>
@@ -193,10 +249,10 @@ export default function Home() {
           </div>
           <div className="bottomstrip"><div><Sparkles size={20}/><span><b>Start with your payment rule</b><small>Test the $500 approval threshold with a $750 proposal.</small></span></div><button className="outline" onClick={()=>open("run")}>Configure test <ArrowRight size={16}/></button></div>
         </>}
-        {section==="Memory"&&<><div className="heading"><div><div className="eyebrow">SHARED CONTEXT</div><h1>Memory</h1><p>Search your configured Meko datapack through a live review run.</p></div><button className="primary" onClick={()=>{setMode("live");open("run");}}>Search Meko <ArrowRight size={16}/></button></div><div className="panel info"><Database/><h2>Context retrieval</h2><p>Live runs record the raw Meko context search result alongside the prompt. Configure your connection first. Search results are not automatically treated as verified policy.</p><button className="outline" onClick={()=>go("Connection")}>Connection settings</button></div></>}
-        {section==="Architecture"&&<><div className="heading"><div><div className="eyebrow">MEMNORA SYSTEM</div><h1>Architecture</h1><p>The components used in this competition workspace.</p></div></div><div className="archgrid">{[["Research Helper","Retrieves Meko context in live mode. Local mode uses a fixed sample rule."],["Resonance Chain","Links event records with SHA-256 hashes within each run."],["Decision Helper","Evaluates the entered payment amount against the operator’s threshold."],["Trynary Method","Audit scenarios use +1 for within threshold, 0 for review and −1 for an explicitly blocked recipient."] ,["Trysolidex Lens","The audit scenario policy checks valid amounts, explicit constraints and available evidence before deciding. This is a deterministic implementation."],["Stewardship Helper","Records the review outcome. No payment is executed."],["Cold Ledger","Stores completed runs in the workspace database for inspection and export."]].map(([a,b])=><div className="panel info" key={a}><GitBranch size={20}/><h2>{a}</h2><p>{b}</p></div>)}</div></>}
+        {section==="Memory"&&<><div className="heading"><div><div className="eyebrow">SHARED CONTEXT</div><h1>Memory</h1><p>Search and save shared context through the Meko PO Box connection.</p></div><button className="outline" onClick={()=>go("Connection")}>Connection settings</button></div><PoBoxView/></>}
+        {section==="Architecture"&&<><div className="heading"><div><div className="eyebrow">MEMNORA SYSTEM</div><h1>Architecture</h1><p>The components used in this workspace.</p></div></div><div className="archgrid">{[["PO Box · Meko","Shared memory connection for retrieving and saving context across agents."],["Research Helper","Retrieves Meko context in live mode. Local mode uses a fixed sample rule."],["Resonance Chain","Links event records with SHA-256 hashes within each run."],["Decision Helper","Evaluates the entered payment amount against the operator’s threshold."],["Trynary Method","Audit scenarios use +1 for within threshold, 0 for review and −1 for an explicitly blocked recipient."] ,["Trysolidex Lens","The audit scenario policy checks valid amounts, explicit constraints and available evidence before deciding. This is a deterministic implementation."],["Stewardship Helper","Records the review outcome. No payment is executed."],["Cold Ledger","Stores completed runs in the workspace database for inspection and export."]].map(([a,b])=><div className="panel info" key={a}><GitBranch size={20}/><h2>{a}</h2><p>{b}</p></div>)}</div></>}
         {section==="Connection"&&<><div className="heading"><div><div className="eyebrow">MEKO SETTINGS</div><h1>Meko connection</h1><p>Connect your downloaded key from this device.</p></div></div>
-          <div className="panel info connectionform">
+          <PoBoxView settingsOnly/><details className="panel info"><summary>Temporary session connection</summary><div className="connectionform">
             <LockKeyhole size={22}/><h2>{configured?"Connection ready":"Connect your Meko account"}</h2>
             <p>Select the key file on your phone, or paste the full key below. The key is sent securely to this private site for Meko requests and held only in this page’s memory. Refreshing or closing the page clears it.</p>
             <label className="connectlabel">Choose downloaded key file<input ref={fileInput} type="file" accept=".txt,.json,text/plain,application/json" onChange={async e=>{
@@ -211,8 +267,9 @@ export default function Home() {
             <div className="actions"><button className="primary" disabled={busy||!mekoKey.trim()} onClick={connectMeko}>{busy?"Connecting…":"Connect to Meko"}</button>{mekoKey&&<button className="outline" onClick={clearMeko}>Clear key</button>}</div>
             {packs.length>0&&<label className="connectlabel">Datapack<select value={datapack} onChange={e=>{setDatapack(e.target.value);setConfigured(!!e.target.value);}}><option value="">Select a datapack</option>{packs.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
             {packs.length>0&&datapack&&<div className="actions"><button className="primary" onClick={()=>{setConfigured(true);setMode("live");open("run");}}>Run live search</button></div>}
-            <p className="note">For a persistent server connection, the site owner can configure MEKO_API_KEY and MEKO_DATAPACK_ID in hosting secrets. Session entry needs no hosting setup.</p>
-          </div></>}
+            <p className="note">This session connection remains available for the original workflow tests. Use the saved connection above for ongoing memory access.</p>
+          </div></details></>}
+        </>}
       </div>
     </main>
     {modal&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setModal(null);}}><div className="dialog" role="dialog" aria-modal="true" aria-label={modal==="run"?"Configure run":"Import chat"}><div className="dialoghead"><h2>{modal==="run"?"Configure a run":"Import Meko chat"}</h2><button aria-label="Close" onClick={()=>setModal(null)}><X size={20}/></button></div>

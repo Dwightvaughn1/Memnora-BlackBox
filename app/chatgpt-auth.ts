@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -87,4 +88,9 @@ function safeDecodeURIComponent(value: string): string | null {
   } catch {
     return null;
   }
+}
+
+export function isWorkspaceOwner(user:ChatGPTUser|null) {
+  const ownerEmail = (env as unknown as { BLACKBOX_OWNER_EMAIL?: string }).BLACKBOX_OWNER_EMAIL;
+  return !!user && !!ownerEmail && user.email.toLowerCase() === ownerEmail.trim().toLowerCase();
 }

@@ -1,27 +1,27 @@
 import { env } from "cloudflare:workers";
 import { readProvider } from "../../../lib/provider-vault";
-import { getChatGPTUser } from "../../chatgpt-auth";
+import { getChatGPTUser,isWorkspaceOwner } from "../../chatgpt-auth";
 import { append, verify, type Run, type EventRecord } from "../../../lib/ledger";
 import { evidencePacket, packetHash, reviewInstruction, reviewSchema, parseAssessment, compareReviews, lensVerdict, type Reviewer } from "../../../lib/model-review";
 export const dynamic="force-dynamic";
 
 export async function GET() {
-  if(!await getChatGPTUser())return Response.json({error:"Sign in first."},{status:401});
+  if(!isWorkspaceOwner(await getChatGPTUser()))return Response.json({error:"Sign in first."},{status:401});
   const user=await getChatGPTUser();
   const saved=env.DB?await Promise.all(["openai","grok","groq","gemini"].map(p=>readProvider(env.DB!,env.BLACKBOX_VAULT_KEY||"",user!.userId,p as "openai"|"grok"|"groq"|"gemini").then(Boolean))):[false,false,false,false];
-  return Response.json({openai:saved[0]||!!env.OPENAI_API_KEY,grok:saved[1]||!!env.XAI_API_KEY,groq:saved[2]||!!env.GROQ_API_KEY,gemini:saved[3]||!!env.GEMINI_API_KEY},{headers:{"Cache-Control":"no-store"}});
+  return Response.json({openai:saved[0],grok:saved[1],groq:saved[2],gemini:saved[3]},{headers:{"Cache-Control":"no-store"}});
 }
 export async function POST(req:Request) {
   try {
     const user=await getChatGPTUser();
-    if(!user||!env.DB)return Response.json({error:"Sign in to your workspace first."},{status:401});
+    if(!isWorkspaceOwner(user)||!user||!env.DB)return Response.json({error:"Sign in to your workspace first."},{status:401});
     if(!req.headers.get("content-type")?.includes("application/json"))return Response.json({error:"JSON required."},{status:400});
     const body=await req.json() as {id?:string;openaiKey?:string;geminiKey?:string;groqKey?:string;grokKey?:string;secondProvider?:string};
     const stored=async (p:"openai"|"grok"|"groq"|"gemini")=>env.BLACKBOX_VAULT_KEY?readProvider(env.DB!,env.BLACKBOX_VAULT_KEY,user.userId,p):"";
-    const openaiKey=body.openaiKey?.trim()||await stored("openai")||env.OPENAI_API_KEY||"";
-    const geminiKey=body.geminiKey?.trim()||await stored("gemini")||env.GEMINI_API_KEY||"";
-    const groqKey=body.groqKey?.trim()||await stored("groq")||env.GROQ_API_KEY||"";
-    const grokKey=body.grokKey?.trim()||await stored("grok")||env.XAI_API_KEY||"";
+    const openaiKey=body.openaiKey?.trim()||await stored("openai")||"";
+    const geminiKey=body.geminiKey?.trim()||await stored("gemini")||"";
+    const groqKey=body.groqKey?.trim()||await stored("groq")||"";
+    const grokKey=body.grokKey?.trim()||await stored("grok")||"";
     const second=body.secondProvider==="Gemini"?"Gemini":body.secondProvider==="Groq"?"Groq":"Grok";
     if(!openaiKey||!(second==="Gemini"?geminiKey:second==="Groq"?groqKey:grokKey))return Response.json({error:"Save the OpenAI key and the selected second provider key."},{status:400});
     const row=await env.DB.prepare("SELECT payload FROM runs WHERE id = ? AND owner = ?").bind(String(body.id),user.userId).first<{payload:string}>();
