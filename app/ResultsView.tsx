@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { ArrowDownToLine, CheckCircle2, ClipboardCheck, FileSearch, ShieldCheck } from "lucide-react";
+import { ModelComparison } from "./ModelReviewView";
 import { getResult, type Run } from "../lib/ledger";
 
 export default function ResultsView({runs,current,select,review,verify,exportRun,busy,valid,start,archive,exportSession,replay}:{
@@ -29,8 +30,9 @@ export default function ResultsView({runs,current,select,review,verify,exportRun
       </section>
       <section className="panel"><div className="panelhead"><h2>Result inspector</h2><ClipboardCheck size={20}/></div>
         {current&&result? <div className="resultbody">
-          <div className="resultmeta"><span className="tag">{current.mode==="live"?"MEKO LIVE":current.mode==="demo"?"LOCAL TEST":current.mode==="observe"?"MEMNORA LIVE":current.mode==="handoff"?"SHARED MEMORY":current.mode==="suite"?"AUDIT SCENARIO":"IMPORT"}</span><span>{current.id.slice(0,8)}</span>{current.archived&&<span className="tag">ARCHIVED</span>}</div>
+          <div className="resultmeta"><span className="tag">{current.mode==="live"?"MEKO LIVE":current.mode==="demo"?"LOCAL TEST":current.mode==="observe"?"MEMNORA LIVE":current.mode==="handoff"?"SHARED MEMORY":current.mode==="suite"?"AUDIT SCENARIO":current.mode==="consensus"?"MODEL REVIEW":"IMPORT"}</span><span>{current.id.slice(0,8)}</span>{current.archived&&<span className="tag">ARCHIVED</span>}</div>
           <div className="outcomebox"><small>RECORDED OUTCOME</small><h2>{result.outcome}</h2><p>{result.status}</p></div>
+          {current.mode==="consensus"?<ModelComparison run={current} inspect={select}/>:<>
           {current.mode==="handoff"?<><h3>Agent handoff</h3><p className="resulttext">{current.note}</p></>:current.mode==="observe"?<><h3>Service health</h3><pre>{current.events.find(e=>e.step==="Service health")?.output}</pre></>:<><h3>{current.mode==="import"?"Imported response":"AI response"}</h3><p className="resulttext">{result.answer||"No model-generated answer was recorded for this run."}</p></>}
           <h3>Why this decision?</h3><p className="resulttext">{(()=>{
             const output=current.events.find(e=>e.step==="Policy evaluation")?.output;
@@ -38,6 +40,7 @@ export default function ResultsView({runs,current,select,review,verify,exportRun
             return output||"No policy evaluation recorded.";
           })()}</p>
           {current.mode==="suite"&&<p className="note">Synthetic scenario · Trynary outcome {current.decision>0?"+1":current.decision}. The policy lens uses the recorded inputs and referenced Meko evidence.</p>}
+          </>}
           <h3>Evidence and provenance</h3>
           {result.evidence.length?result.evidence.map((e,i)=><details className="evidence" key={i}><summary>{e.step}</summary><p>Recorded {new Date(e.at).toLocaleString()}</p><pre>{e.output}</pre><code>{e.hash}</code></details>):<p>No supporting context recorded.</p>}
           <h3>Review</h3>

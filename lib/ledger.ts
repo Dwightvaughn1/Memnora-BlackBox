@@ -1,12 +1,12 @@
 export type EventRecord = { step: string; agent: string; input: string; output: string; at: string; previous: string; hash: string };
-export type Run = { id: string; created: string; title: string; mode: "demo" | "live" | "import" | "observe" | "handoff" | "suite"; decision: number; events: EventRecord[]; note: string; archived?: boolean };
+export type Run = { id: string; created: string; title: string; mode: "demo" | "live" | "import" | "observe" | "handoff" | "suite" | "consensus"; decision: number; events: EventRecord[]; note: string; archived?: boolean };
 const encoder = new TextEncoder();
 export async function digest(value: string) {
   const bytes = await crypto.subtle.digest("SHA-256", encoder.encode(value));
   return Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2,"0")).join("");
 }
 export function redact(s: string) {
-  return s.replace(/mko_tkn_[A-Za-z0-9_-]+/g,"[REDACTED]").replace(/Bearer\s+[A-Za-z0-9_.-]+/gi,"Bearer [REDACTED]").replace(/sk-[A-Za-z0-9_-]{16,}/g,"[REDACTED]");
+  return s.replace(/AIza[0-9A-Za-z_-]{30,}/g,"[REDACTED]").replace(/mko_tkn_[A-Za-z0-9_-]+/g,"[REDACTED]").replace(/Bearer\s+[A-Za-z0-9_.-]+/gi,"Bearer [REDACTED]").replace(/sk-[A-Za-z0-9_-]{16,}/g,"[REDACTED]");
 }
 export async function append(events: EventRecord[], step: string, agent: string, input: string, output: string) {
   const base = {step, agent, input:redact(input), output:redact(output), at:new Date().toISOString(), previous:events.at(-1)?.hash ?? ""};
@@ -50,10 +50,10 @@ export function getResult(run: Run) {
     try { review=JSON.parse(reviewEvent.output) as Review; } catch { /* legacy record */ }
   }
   return {
-    status: run.mode==="suite" && run.decision===-1 ? "Rejected" : run.mode==="handoff" && run.decision===-2 ? "Retrieval unverified" : run.mode==="observe" ? "Observed" : run.mode==="import" ? "Imported" : review ? (review.status==="approved"?"Review approved":"Review declined") : run.decision===0 ? "Needs review" : "Within threshold",
+    status: run.mode==="consensus" ? "Model review" : run.mode==="suite" && run.decision===-1 ? "Rejected" : run.mode==="handoff" && run.decision===-2 ? "Retrieval unverified" : run.mode==="observe" ? "Observed" : run.mode==="import" ? "Imported" : review ? (review.status==="approved"?"Review approved":"Review declined") : run.decision===0 ? "Needs review" : "Within threshold",
     answer: answer || (run.mode==="import" ? run.events.find(e=>e.step==="Imported exchange")?.output || "" : ""),
     review,
-    outcome: run.mode==="suite" && run.decision===-1 ? "Rejected by constraint" : run.mode==="handoff" && run.decision===-2 ? "No verified decision" : run.mode==="observe" ? "Live service health observation" : run.mode==="import" ? "Imported exchange · unverified" : run.decision===0 ? "Human approval required" : "Within payment threshold",
+    outcome: run.mode==="consensus" ? "Independent model comparison" : run.mode==="suite" && run.decision===-1 ? "Rejected by constraint" : run.mode==="handoff" && run.decision===-2 ? "No verified decision" : run.mode==="observe" ? "Live service health observation" : run.mode==="import" ? "Imported exchange · unverified" : run.decision===0 ? "Human approval required" : "Within payment threshold",
     evidence: run.events.filter(e=>["Context search","Shared memory lookup","Imported exchange","Provenance","Service health","Shared memory write"].includes(e.step)),
     lastOutput: last?.output || ""
   };

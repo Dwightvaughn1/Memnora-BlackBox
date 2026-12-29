@@ -93,3 +93,22 @@ Show the successful handoff, create the ten scenarios, open one result,
 read its explanation, expand the Meko evidence, replay and verify the
 record, then export evidence. Keep the video under five minutes. Avoid
 showing API keys or private account information.
+
+
+## Independent model review
+
+Open **Model review**, enter OpenAI and Gemini API keys for this session or
+use configured hosting secrets, select a synthetic handoff or audit scenario,
+and run the comparison. Both providers receive the same canonical evidence
+and instruction. The ledger records the packet hash, source record and hash,
+provider verdicts, brief rationales, response IDs, latency and reported usage.
+A missing or invalid response leaves the comparison incomplete. The policy
+lens can flag disagreement with both models. No payments are executed.
+
+The default models are gpt-4o-mini and gemini-2.5-flash. Hosting can override
+them with OPENAI_REVIEW_MODEL and GEMINI_REVIEW_MODEL. Optional server secrets
+are OPENAI_API_KEY and GEMINI_API_KEY. Session keys are sent to the private
+server for the request and are not stored in the ledger. Provider charges may
+apply. The hash chain is local and does not establish decentralized consensus.
+Model rationales are summaries returned by the providers, not private reasoning
+traces. Live provider access must be tested with the user's own keys.
