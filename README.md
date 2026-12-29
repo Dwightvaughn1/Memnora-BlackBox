@@ -112,3 +112,14 @@ server for the request and are not stored in the ledger. Provider charges may
 apply. The hash chain is local and does not establish decentralized consensus.
 Model rationales are summaries returned by the providers, not private reasoning
 traces. Live provider access must be tested with the user's own keys.
+
+
+## Groq alternative
+
+Model review defaults to OpenAI plus Groq, with Gemini available as an
+alternative. Groq's free plan has rate limits. Create a key at
+https://console.groq.com/keys and select Groq in Model review. The default
+second model is qwen/qwen3.8-27b. Override it with GROQ_REVIEW_MODEL if needed.
+GROQ_API_KEY is an optional hosting secret. The OpenAI request still requires
+working OpenAI API access and may incur charges. Check the provider's current
+limits before running a large batch.

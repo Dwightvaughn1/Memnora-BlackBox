@@ -30,20 +30,22 @@ export function ModelComparison({run,inspect}:{run:Run;inspect:(id:string)=>void
   </div>;
 }
 
-export default function ModelReviewView({runs,busy,complete,inspect}:{runs:Run[];busy:boolean;complete:(id:string,openai:string,gemini:string)=>Promise<void>;inspect:(id:string)=>void}) {
+export default function ModelReviewView({runs,busy,complete,inspect}:{runs:Run[];busy:boolean;complete:(id:string,openai:string,gemini:string,groq:string,provider:string)=>Promise<void>;inspect:(id:string)=>void}) {
   const sources=runs.filter(r=>r.mode==="suite" || (r.mode==="handoff" && [0,1].includes(r.decision)));
   const [id,setId]=useState(sources[0]?.id||"");
   const [openai,setOpenai]=useState("");
   const [gemini,setGemini]=useState("");
-  const [configured,setConfigured]=useState({openai:false,gemini:false});
+  const [groq,setGroq]=useState("");
+  const [provider,setProvider]=useState<"Groq"|"Gemini">("Groq");
+  const [configured,setConfigured]=useState({openai:false,gemini:false,groq:false});
   const [fileError,setFileError]=useState("");
-  useEffect(()=>{fetch("/api/model-review").then(r=>r.json() as Promise<{openai:boolean;gemini:boolean}>).then(d=>setConfigured({openai:!!d.openai,gemini:!!d.gemini})).catch(()=>{});},[]);
-  async function load(file:File|undefined,kind:"openai"|"gemini") {
+  useEffect(()=>{fetch("/api/model-review").then(r=>r.json() as Promise<{openai:boolean;gemini:boolean;groq:boolean}>).then(d=>setConfigured({openai:!!d.openai,gemini:!!d.gemini,groq:!!d.groq})).catch(()=>{});},[]);
+  async function load(file:File|undefined,kind:"openai"|"gemini"|"groq") {
     if(!file)return;
     if(file.size>100000){setFileError("Choose a small key text file.");return;}
-    const key=(await file.text()).match(kind==="openai"?/sk-[A-Za-z0-9_-]+/:/AIza[0-9A-Za-z_-]+/)?.[0];
+    const key=(await file.text()).match(kind==="openai"?/sk-[A-Za-z0-9_-]+/:kind==="groq"?/gsk_[A-Za-z0-9_-]+/:/AIza[0-9A-Za-z_-]+/)?.[0];
     if(!key){setFileError("No matching key found in that file.");return;}
-    setFileError("");if(kind==="openai")setOpenai(key);else setGemini(key);
+    setFileError("");if(kind==="openai")setOpenai(key);else if(kind==="groq")setGroq(key);else setGemini(key);
   }
   return <>
     <div className="heading"><div><div className="eyebrow">INDEPENDENT VERIFICATION</div><h1>Model review</h1><p>Compare two independent assessments of one recorded evidence packet.</p></div></div>
@@ -54,12 +56,26 @@ export default function ModelReviewView({runs,busy,complete,inspect}:{runs:Run[]
         <input type="password" autoComplete="off" value={openai} onChange={e=>setOpenai(e.target.value)} placeholder={configured.openai?"Server key configured":"Paste OpenAI key"}/>
       </label>
       <label className="connectlabel">Or choose OpenAI key file<input type="file" accept=".txt,text/plain" onChange={e=>load(e.target.files?.[0],"openai")}/></label>
-      <label className="connectlabel">Gemini API key
-        <input type="password" autoComplete="off" value={gemini} onChange={e=>setGemini(e.target.value)} placeholder={configured.gemini?"Server key configured":"Paste Gemini key"}/>
+      <label className="connectlabel">Second reviewer
+        <select value={provider} onChange={e=>setProvider(e.target.value as "Groq"|"Gemini")}>
+          <option value="Groq">Groq · Qwen (free plan available)</option>
+          <option value="Gemini">Gemini</option>
+        </select>
       </label>
-      <label className="connectlabel">Or choose Gemini key file<input type="file" accept=".txt,text/plain" onChange={e=>load(e.target.files?.[0],"gemini")}/></label>
+      {provider==="Groq"?<>
+        <p><a href="https://console.groq.com/keys" target="_blank" rel="noreferrer">Get a Groq API key</a></p>
+        <label className="connectlabel">Groq API key
+          <input type="password" autoComplete="off" value={groq} onChange={e=>setGroq(e.target.value)} placeholder={configured.groq?"Server key configured":"Paste Groq key"}/>
+        </label>
+        <label className="connectlabel">Or choose Groq key file<input type="file" accept=".txt,text/plain" onChange={e=>load(e.target.files?.[0],"groq")}/></label>
+      </>:<>
+        <label className="connectlabel">Gemini API key
+          <input type="password" autoComplete="off" value={gemini} onChange={e=>setGemini(e.target.value)} placeholder={configured.gemini?"Server key configured":"Paste Gemini key"}/>
+        </label>
+        <label className="connectlabel">Or choose Gemini key file<input type="file" accept=".txt,text/plain" onChange={e=>load(e.target.files?.[0],"gemini")}/></label>
+      </>}
       {fileError&&<p className="alert">{fileError}</p>}
-      <button className="outline" onClick={()=>{setOpenai("");setGemini("");setFileError("");}}>Clear session keys</button>
+      <button className="outline" onClick={()=>{setOpenai("");setGemini("");setGroq("");setFileError("");}}>Clear session keys</button>
       <h2>2. Select evidence</h2>
       <p>Only synthetic handoffs and audit scenarios can be sent for review. Both models receive the same packet.</p>
       <label className="connectlabel">Source record<select value={id} onChange={e=>setId(e.target.value)}>
@@ -67,7 +83,7 @@ export default function ModelReviewView({runs,busy,complete,inspect}:{runs:Run[]
         {sources.map(r=><option key={r.id} value={r.id}>{r.title} · {r.id.slice(0,8)}</option>)}
       </select></label>
       {!sources.length&&<p>Run the Hackathon demo to create a source record first.</p>}
-      <div className="resultactions"><button className="primary" disabled={busy||!id||!(openai||configured.openai)||!(gemini||configured.gemini)} onClick={()=>complete(id,openai,gemini)}>{busy?"Reviewing…":"Run independent review"}</button></div>
+      <div className="resultactions"><button className="primary" disabled={busy||!id||!(openai||configured.openai)||!(provider==="Gemini"?(gemini||configured.gemini):(groq||configured.groq))} onClick={()=>complete(id,openai,gemini,groq,provider)}>{busy?"Reviewing…":"Run independent review"}</button></div>
     </div>
     <div className="panel info" style={{marginTop:16}}><h2>Recent comparisons</h2>
       {runs.filter(r=>r.mode==="consensus").map(r=><button className="item" key={r.id} onClick={()=>inspect(r.id)}><b>{r.title}</b><small>{r.note}</small></button>)}

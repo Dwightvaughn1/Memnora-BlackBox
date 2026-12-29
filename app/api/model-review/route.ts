@@ -6,17 +6,19 @@ export const dynamic="force-dynamic";
 
 export async function GET() {
   if(!await getChatGPTUser())return Response.json({error:"Sign in first."},{status:401});
-  return Response.json({openai:!!env.OPENAI_API_KEY,gemini:!!env.GEMINI_API_KEY});
+  return Response.json({openai:!!env.OPENAI_API_KEY,gemini:!!env.GEMINI_API_KEY,groq:!!env.GROQ_API_KEY});
 }
 export async function POST(req:Request) {
   try {
     const user=await getChatGPTUser();
     if(!user||!env.DB)return Response.json({error:"Sign in to your workspace first."},{status:401});
     if(!req.headers.get("content-type")?.includes("application/json"))return Response.json({error:"JSON required."},{status:400});
-    const body=await req.json() as {id?:string;openaiKey?:string;geminiKey?:string};
+    const body=await req.json() as {id?:string;openaiKey?:string;geminiKey?:string;groqKey?:string;secondProvider?:string};
     const openaiKey=body.openaiKey?.trim()||env.OPENAI_API_KEY||"";
     const geminiKey=body.geminiKey?.trim()||env.GEMINI_API_KEY||"";
-    if(!openaiKey||!geminiKey)return Response.json({error:"Enter both provider keys or use configured server keys."},{status:400});
+    const groqKey=body.groqKey?.trim()||env.GROQ_API_KEY||"";
+    const second=body.secondProvider==="Gemini"?"Gemini":"Groq";
+    if(!openaiKey||!(second==="Gemini"?geminiKey:groqKey))return Response.json({error:"Enter the OpenAI key and the selected second provider key."},{status:400});
     const row=await env.DB.prepare("SELECT payload FROM runs WHERE id = ? AND owner = ?").bind(String(body.id),user.userId).first<{payload:string}>();
     if(!row)return Response.json({error:"Source record not found."},{status:404});
     const source=JSON.parse(row.payload) as Run;
@@ -26,7 +28,7 @@ export async function POST(req:Request) {
     const content=JSON.stringify({instruction:reviewInstruction,evidence:packet});
     const openaiModel=env.OPENAI_REVIEW_MODEL||"gpt-4o-mini";
     const geminiModel=env.GEMINI_REVIEW_MODEL||"gemini-2.5-flash";
-    async function review(provider:"OpenAI"|"Gemini",model:string):Promise<Reviewer> {
+    async function review(provider:"OpenAI"|"Gemini"|"Groq",model:string):Promise<Reviewer> {
       const start=Date.now();
       try {
         let text="",usage:unknown=null,responseId:string|undefined;
@@ -38,6 +40,15 @@ export async function POST(req:Request) {
           });
           if(!r.ok)throw new Error("Provider returned HTTP "+r.status);
           const d=await r.json() as {id?:string;model?:string;usage?:unknown;choices?:{message?:{content?:string;refusal?:string}}[]};
+          text=d.choices?.[0]?.message?.content||"";usage=d.usage;responseId=d.id;model=d.model||model;
+        } else if(provider==="Groq") {
+          const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+            method:"POST",headers:{Authorization:"Bearer "+groqKey,"Content-Type":"application/json"},
+            body:JSON.stringify({model,messages:[{role:"user",content}],response_format:{type:"json_schema",json_schema:{name:"policy_review",strict:true,schema:reviewSchema}}}),
+            signal:AbortSignal.timeout(45000)
+          });
+          if(!r.ok)throw new Error("Provider returned HTTP "+r.status);
+          const d=await r.json() as {id?:string;model?:string;usage?:unknown;choices?:{message?:{content?:string}}[]};
           text=d.choices?.[0]?.message?.content||"";usage=d.usage;responseId=d.id;model=d.model||model;
         } else {
           const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{
@@ -60,7 +71,7 @@ export async function POST(req:Request) {
         return {provider,model,status:"failed",latencyMs:Date.now()-start,error:message};
       }
     }
-    const reviews=await Promise.all([review("OpenAI",openaiModel),review("Gemini",geminiModel)]);
+    const reviews=await Promise.all([review("OpenAI",openaiModel),second==="Gemini"?review("Gemini",geminiModel):review("Groq",env.GROQ_REVIEW_MODEL||"qwen/qwen3.8-27b")]);
     const comparison=compareReviews(reviews);
     const events:EventRecord[]=[];
     await append(events,"Evidence lineage","BlackBox",JSON.stringify({sourceRun:source.id,sourceHead:packet.sourceHead}),JSON.stringify({packet,packetHash:hash}));

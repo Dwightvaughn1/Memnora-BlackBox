@@ -86,10 +86,10 @@ export default function Home() {
       setRuns(old=>[d.run,...old]);setSelected(d.run.id);setSection("Results");setValid("");setNotice("Handoff trace saved.");
     } catch(e){setError(String(e instanceof Error?e.message:e));} finally{setBusy(false);}
   }
-  async function runModelReview(id:string,openaiKey:string,geminiKey:string) {
+  async function runModelReview(id:string,openaiKey:string,geminiKey:string,groqKey:string,secondProvider:string) {
     setBusy(true);setError("");setNotice("");
     try {
-      const res=await fetch("/api/model-review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,openaiKey,geminiKey})});
+      const res=await fetch("/api/model-review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,openaiKey,geminiKey,groqKey,secondProvider})});
       const d=await res.json() as {run:Run;error?:string};
       if(!res.ok||d.error)throw new Error(d.error||"Model review failed.");
       setRuns(old=>[d.run,...old]);setSelected(d.run.id);setSection("Results");setValid("");setNotice("Model comparison saved.");

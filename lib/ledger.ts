@@ -6,7 +6,7 @@ export async function digest(value: string) {
   return Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2,"0")).join("");
 }
 export function redact(s: string) {
-  return s.replace(/AIza[0-9A-Za-z_-]{30,}/g,"[REDACTED]").replace(/mko_tkn_[A-Za-z0-9_-]+/g,"[REDACTED]").replace(/Bearer\s+[A-Za-z0-9_.-]+/gi,"Bearer [REDACTED]").replace(/sk-[A-Za-z0-9_-]{16,}/g,"[REDACTED]");
+  return s.replace(/gsk_[A-Za-z0-9_-]{20,}/g,"[REDACTED]").replace(/AIza[0-9A-Za-z_-]{30,}/g,"[REDACTED]").replace(/mko_tkn_[A-Za-z0-9_-]+/g,"[REDACTED]").replace(/Bearer\s+[A-Za-z0-9_.-]+/gi,"Bearer [REDACTED]").replace(/sk-[A-Za-z0-9_-]{16,}/g,"[REDACTED]");
 }
 export async function append(events: EventRecord[], step: string, agent: string, input: string, output: string) {
   const base = {step, agent, input:redact(input), output:redact(output), at:new Date().toISOString(), previous:events.at(-1)?.hash ?? ""};
