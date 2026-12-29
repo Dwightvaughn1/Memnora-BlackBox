@@ -36,11 +36,33 @@ export default function MekoAuditPublisher({runs,onChanged,inspect}:{runs:Run[];
       }
     } finally {setBusy(false);onChanged();}
   }
+  function exportReport() {
+    const lines=["# Memnora BlackBox audit report","", "Generated "+new Date().toISOString(),"",
+      "Synthetic policy decisions. Shared verification reflects the last recorded Meko check for each result.","",
+      "| Scenario | Outcome | Shared verification |","| --- | --- | --- |"];
+    for(const r of batch) {
+      const receipt=r.events.filter(e=>e.step==="Meko shared verification").at(-1);
+      lines.push("| "+r.title+" | "+(r.decision===1?"Within threshold":r.decision===-1?"Rejected":"Human review")+" | "+(receipt?"Recorded":"Not recorded")+" |");
+    }
+    for(const r of batch) {
+      const policy=r.events.find(e=>e.step==="Policy evaluation");
+      const receipt=r.events.filter(e=>e.step==="Meko shared verification").at(-1);
+      lines.push("","## "+r.title,"","Run: "+r.id,"Created: "+r.created,"",
+        "Inputs","", "```json",r.events.find(e=>e.step==="Request")?.input||"{}", "```","",
+        "Decision", "",policy?.output||"No policy output recorded.","",
+        "Shared verification", "",receipt?receipt.output:"No shared verification recorded.","",
+        "Final event hash: "+(r.events.at(-1)?.hash||"Unavailable"));
+    }
+    lines.push("","Hash links are local integrity evidence. The report does not independently authenticate the database or execute payments.");
+    const url=URL.createObjectURL(new Blob([lines.join("\n")],{type:"text/markdown"}));
+    const a=document.createElement("a");a.href=url;a.download="memnora-audit-report.md";a.click();URL.revokeObjectURL(url);
+  }
   return <section className="panel info" style={{marginBottom:16}} id="meko-audit-publisher">
     <div className="eyebrow">HACKATHON · MEKO RESULTS</div>
     <h2>Verify all ten in Meko</h2>
     <p>Send any unpublished synthetic results, promote them to shared memory, and verify each copy in Meko. Each verified result is logged in BlackBox.</p>
     {batch.length?<><button className="primary" disabled={busy} onClick={sync}>{busy?"Checking and promoting…":"Verify and sync all 10 to Meko"}</button>
+      <button className="outline" disabled={busy} onClick={exportReport}>Export audit report</button>
       <p role="status">{verified} / {batch.length} verified in Collective Memories in this check.</p>
       {batch.map(r=><div className="workflowstep" key={r.id}>
         <strong>{r.title}</strong><span>{statuses[r.id]||"Not checked this session"}</span>
