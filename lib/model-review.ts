@@ -3,7 +3,7 @@ import { digest, evaluateLens, redact, type Run } from "./ledger";
 export type Verdict = "approve" | "review" | "reject";
 export type Assessment = { verdict: Verdict; reason: string; evidence_id: string };
 export type Reviewer = {
-  provider: "OpenAI" | "Gemini" | "Groq"; model: string; status: "completed" | "failed";
+  provider: "OpenAI" | "Gemini" | "Groq" | "Grok"; model: string; status: "completed" | "failed";
   assessment?: Assessment; latencyMs: number; usage?: unknown; responseId?: string; error?: string;
 };
 

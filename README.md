@@ -123,3 +123,16 @@ second model is qwen/qwen3.8-27b. Override it with GROQ_REVIEW_MODEL if needed.
 GROQ_API_KEY is an optional hosting secret. The OpenAI request still requires
 working OpenAI API access and may incur charges. Check the provider's current
 limits before running a large batch.
+
+
+## Persistent provider keys and Grok
+
+Model review supports OpenAI with xAI Grok, Groq, or Gemini. Grok uses the
+xAI Responses API and defaults to grok-4.7; set GROK_REVIEW_MODEL to override.
+In Model review, paste or select a key and tap Save key. The private workspace
+stores an AES-GCM encrypted copy per signed-in owner in D1. The server secret
+BLACKBOX_VAULT_KEY must be a stable base64-encoded 32-byte key. Saved keys remain
+across browser refreshes and sign-ins until deleted or replaced, or until the
+hosting database is removed. Back up the encryption secret separately before
+moving the database. Keys already entered into an older temporary form cannot
+be recovered by the server. Save them once in the new form.

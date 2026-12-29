@@ -86,10 +86,10 @@ export default function Home() {
       setRuns(old=>[d.run,...old]);setSelected(d.run.id);setSection("Results");setValid("");setNotice("Handoff trace saved.");
     } catch(e){setError(String(e instanceof Error?e.message:e));} finally{setBusy(false);}
   }
-  async function runModelReview(id:string,openaiKey:string,geminiKey:string,groqKey:string,secondProvider:string) {
+  async function runModelReview(id:string,provider:string) {
     setBusy(true);setError("");setNotice("");
     try {
-      const res=await fetch("/api/model-review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,openaiKey,geminiKey,groqKey,secondProvider})});
+      const res=await fetch("/api/model-review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,secondProvider:provider==="grok"?"Grok":provider==="groq"?"Groq":"Gemini"})});
       const d=await res.json() as {run:Run;error?:string};
       if(!res.ok||d.error)throw new Error(d.error||"Model review failed.");
       setRuns(old=>[d.run,...old]);setSelected(d.run.id);setSection("Results");setValid("");setNotice("Model comparison saved.");
@@ -148,7 +148,7 @@ export default function Home() {
       <div className="content">
         {error&&<div className="alert" role="alert">{error}{error.includes("Sign in to access")&&<div className="actions"><a className="primary" href="/signin-with-chatgpt?return_to=%2F" target="_top">Sign in with ChatGPT</a></div>}</div>}
         {notice&&<div className="success" role="status"><Check size={16}/>{notice}<button onClick={()=>setNotice("")} aria-label="Dismiss"><X size={15}/></button></div>}
-        {section==="Model review"&&<ModelReviewView runs={runs} busy={busy} complete={runModelReview} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/>}
+        <div hidden={section!=="Model review"}><ModelReviewView runs={runs} busy={busy} complete={runModelReview} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/></div>
         {section==="Hackathon demo"&&<DemoView hasKey={!!mekoKey.trim()} loadKey={key=>{setMekoKey(key);setDatapack("default");}} busy={busy} run={runHandoff} suite={runSuite} runs={runs} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/>}
         {section==="Live status"&&<HealthView runs={runs} observe={observeMemnora} busy={busy} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/>}
         {section==="Results"&&<ResultsView runs={runs} current={current} select={id=>{setSelected(id);setValid("");}} review={saveReview} verify={check} exportRun={exportRun} busy={busy} valid={valid} archive={archiveRun} replay={replay} exportSession={exportSession} start={()=>open("run")}/>}
