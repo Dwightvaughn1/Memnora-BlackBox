@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../chatgpt-auth";
-import { append, policyDecision, redact, sampleRule, verify, getResult, type Run, type EventRecord } from "../../../lib/ledger";
+import { append, policyDecision, evaluateLens, redact, sampleRule, verify, getResult, type Run, type EventRecord } from "../../../lib/ledger";
 import { callMeko, searchMeko } from "../../../lib/meko";
 export const dynamic = "force-dynamic";
 async function access() {
@@ -71,6 +71,48 @@ export async function POST(req:Request) {
       const run:Run={id,created,title:"Shared memory handoff",mode:"handoff",decision,events,note:verified?"Writer saved a synthetic rule to Meko; a separate reader retrieved it and the policy helper applied it.":"Meko accepted the write, but the reader did not verify the rule. Inspect the trace before retrying."};
       await db.prepare("INSERT INTO runs (id,owner,created,payload) VALUES (?,?,?,?)").bind(id,owner,created,JSON.stringify(run)).run();
       return Response.json({run});
+    }
+    if(body.action==="audit-suite") {
+      const row=await db.prepare("SELECT payload FROM runs WHERE id = ? AND owner = ?").bind(String(body.id),owner).first<{payload:string}>();
+      if(!row)return Response.json({error:"Source handoff not found."},{status:404});
+      const source=JSON.parse(row.payload) as Run;
+      if(source.mode!=="handoff" || ![0,1].includes(source.decision) || !await verify(source.events))
+        return Response.json({error:"Choose a verified live Meko handoff first."},{status:400});
+      let threshold=NaN;
+      try {threshold=Number(JSON.parse(source.events.find(e=>e.step==="Policy evaluation")?.input||"{}").threshold);} catch {}
+      if(!Number.isFinite(threshold)||threshold<=0)return Response.json({error:"Source threshold unavailable."},{status:400});
+      const cases=[
+        {amount:100,blocked:false,evidence:true},{amount:250,blocked:false,evidence:true},
+        {amount:499,blocked:false,evidence:true},{amount:500,blocked:false,evidence:true},
+        {amount:501,blocked:false,evidence:true},{amount:750,blocked:false,evidence:true},
+        {amount:1200,blocked:false,evidence:true},{amount:100,blocked:true,evidence:true},
+        {amount:750,blocked:true,evidence:true},{amount:250,blocked:false,evidence:false}
+      ];
+      const runs:Run[]=[];
+      for (const [i,c] of cases.entries()) {
+        const input={...c,threshold};
+        const result=evaluateLens(input);
+        const events:EventRecord[]=[];
+        await append(events,"Request","Scenario runner",JSON.stringify(input),"Synthetic scenario "+(i+1)+" of 10.");
+        await append(events,"Context search","Evidence reference","Verified Meko handoff "+source.id,
+          JSON.stringify({sourceRun:source.id,sourceHash:source.events.at(-1)?.hash,ruleAvailable:c.evidence,threshold,scenarioNote:"Reuses the source handoff; no new Meko search."}));
+        await append(events,"Policy evaluation","Trynary / Trysolidex policy",JSON.stringify(input),JSON.stringify(result));
+        await append(events,"Constraint check","Stewardship Helper","Review policy outcome",result.reason+" No payment executed.");
+        runs.push({id:crypto.randomUUID(),created:new Date().toISOString(),title:"Audit scenario "+(i+1),mode:"suite",decision:result.value,events,
+          note:"Synthetic policy scenario using the verified Meko handoff "+source.id+". Local constraints and replay are deterministic."});
+      }
+      await db.batch(runs.map(run=>db.prepare("INSERT INTO runs (id,owner,created,payload) VALUES (?,?,?,?)").bind(run.id,owner,run.created,JSON.stringify(run))));
+      return Response.json({runs});
+    }
+    if(body.action==="replay") {
+      const row=await db.prepare("SELECT payload FROM runs WHERE id = ? AND owner = ?").bind(String(body.id),owner).first<{payload:string}>();
+      if(!row)return Response.json({error:"Record not found."},{status:404});
+      const run=JSON.parse(row.payload) as Run;
+      if(run.mode!=="suite" || !await verify(run.events))return Response.json({error:"Only verified audit scenarios can be replayed."},{status:400});
+      const event=run.events.find(e=>e.step==="Policy evaluation");
+      if(!event)return Response.json({error:"Policy input missing."},{status:400});
+      const result=evaluateLens(JSON.parse(event.input));
+      return Response.json({matches:result.value===run.decision,reason:result.reason,value:result.value});
     }
     if(body.action==="connect") {
       if(!/^mko_tkn_[A-Za-z0-9_-]+$/.test(mekoKey))return Response.json({error:"Enter a valid Meko key."},{status:400});

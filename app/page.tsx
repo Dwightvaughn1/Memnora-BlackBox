@@ -85,6 +85,24 @@ export default function Home() {
       setRuns(old=>[d.run,...old]);setSelected(d.run.id);setSection("Results");setValid("");setNotice("Handoff trace saved.");
     } catch(e){setError(String(e instanceof Error?e.message:e));} finally{setBusy(false);}
   }
+  async function runSuite(id:string) {
+    setBusy(true);setError("");setNotice("");
+    try {
+      const res=await fetch("/api/ledger",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"audit-suite",id})});
+      const d=await res.json() as {runs:Run[];error?:string};
+      if(!res.ok||d.error)throw new Error(d.error||"Scenario creation failed.");
+      setRuns(old=>[...d.runs,...old]);setSelected(d.runs[0].id);setSection("Results");setValid("");setNotice("Ten synthetic audit scenarios saved.");
+    } catch(e){setError(String(e instanceof Error?e.message:e));} finally{setBusy(false);}
+  }
+  async function replay() {
+    if(!current)return;
+    try {
+      const res=await fetch("/api/ledger",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"replay",id:current.id})});
+      const d=await res.json() as {matches:boolean;reason:string;error?:string};
+      if(!res.ok||d.error)throw new Error(d.error||"Replay failed.");
+      setValid((d.matches?"Replay matches. ":"Replay differs. ")+d.reason);
+    } catch(e){setError(String(e instanceof Error?e.message:e));}
+  }
   async function observeMemnora() {
     setBusy(true);setError("");setNotice("");
     try {
@@ -120,9 +138,9 @@ export default function Home() {
       <div className="content">
         {error&&<div className="alert" role="alert">{error}{error.includes("Sign in to access")&&<div className="actions"><a className="primary" href="/signin-with-chatgpt?return_to=%2F" target="_top">Sign in with ChatGPT</a></div>}</div>}
         {notice&&<div className="success" role="status"><Check size={16}/>{notice}<button onClick={()=>setNotice("")} aria-label="Dismiss"><X size={15}/></button></div>}
-        {section==="Hackathon demo"&&<DemoView hasKey={!!mekoKey.trim()} loadKey={key=>{setMekoKey(key);setDatapack("default");}} busy={busy} run={runHandoff} runs={runs} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/>}
+        {section==="Hackathon demo"&&<DemoView hasKey={!!mekoKey.trim()} loadKey={key=>{setMekoKey(key);setDatapack("default");}} busy={busy} run={runHandoff} suite={runSuite} runs={runs} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/>}
         {section==="Live status"&&<HealthView runs={runs} observe={observeMemnora} busy={busy} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/>}
-        {section==="Results"&&<ResultsView runs={runs} current={current} select={id=>{setSelected(id);setValid("");}} review={saveReview} verify={check} exportRun={exportRun} busy={busy} valid={valid} archive={archiveRun} exportSession={exportSession} start={()=>open("run")}/>}
+        {section==="Results"&&<ResultsView runs={runs} current={current} select={id=>{setSelected(id);setValid("");}} review={saveReview} verify={check} exportRun={exportRun} busy={busy} valid={valid} archive={archiveRun} replay={replay} exportSession={exportSession} start={()=>open("run")}/>}
         {(section==="Overview"||section==="Hot Ledger"||section==="Cold Ledger")&&<>
           <div className="heading"><div><div className="eyebrow"><span className="pulse"/> DECISION WORKSPACE</div><h1>{section==="Overview"?"BlackBox Console":section}</h1><p>{section==="Overview"?"Inspect the context, actions and evidence behind every decision.":section==="Hot Ledger"?"Review recently recorded agent operations and their inputs.":"Inspect persisted records, verify their hash chains and export evidence."}</p></div>
           <button className="primary" onClick={()=>open("run")}><Play size={16}/> New run</button></div>
@@ -147,7 +165,7 @@ export default function Home() {
           <div className="bottomstrip"><div><Sparkles size={20}/><span><b>Start with your payment rule</b><small>Test the $500 approval threshold with a $750 proposal.</small></span></div><button className="outline" onClick={()=>open("run")}>Configure test <ArrowRight size={16}/></button></div>
         </>}
         {section==="Memory"&&<><div className="heading"><div><div className="eyebrow">SHARED CONTEXT</div><h1>Memory</h1><p>Search your configured Meko datapack through a live review run.</p></div><button className="primary" onClick={()=>{setMode("live");open("run");}}>Search Meko <ArrowRight size={16}/></button></div><div className="panel info"><Database/><h2>Context retrieval</h2><p>Live runs record the raw Meko context search result alongside the prompt. Configure your connection first. Search results are not automatically treated as verified policy.</p><button className="outline" onClick={()=>go("Connection")}>Connection settings</button></div></>}
-        {section==="Architecture"&&<><div className="heading"><div><div className="eyebrow">MEMNORA SYSTEM</div><h1>Architecture</h1><p>The components used in this competition workspace.</p></div></div><div className="archgrid">{[["Research Helper","Retrieves Meko context in live mode. Local mode uses a fixed sample rule."],["Resonance Chain","Links event records with SHA-256 hashes within each run."],["Decision Helper","Evaluates the entered payment amount against the operator’s threshold."],["Trynary Method","+1 within threshold, 0 human review. Rejection is reserved for a future policy."],["Stewardship Helper","Records the review outcome. No payment is executed."],["Cold Ledger","Stores completed runs in the workspace database for inspection and export."]].map(([a,b])=><div className="panel info" key={a}><GitBranch size={20}/><h2>{a}</h2><p>{b}</p></div>)}</div></>}
+        {section==="Architecture"&&<><div className="heading"><div><div className="eyebrow">MEMNORA SYSTEM</div><h1>Architecture</h1><p>The components used in this competition workspace.</p></div></div><div className="archgrid">{[["Research Helper","Retrieves Meko context in live mode. Local mode uses a fixed sample rule."],["Resonance Chain","Links event records with SHA-256 hashes within each run."],["Decision Helper","Evaluates the entered payment amount against the operator’s threshold."],["Trynary Method","Audit scenarios use +1 for within threshold, 0 for review and −1 for an explicitly blocked recipient."] ,["Trysolidex Lens","The audit scenario policy checks valid amounts, explicit constraints and available evidence before deciding. This is a deterministic implementation."],["Stewardship Helper","Records the review outcome. No payment is executed."],["Cold Ledger","Stores completed runs in the workspace database for inspection and export."]].map(([a,b])=><div className="panel info" key={a}><GitBranch size={20}/><h2>{a}</h2><p>{b}</p></div>)}</div></>}
         {section==="Connection"&&<><div className="heading"><div><div className="eyebrow">MEKO SETTINGS</div><h1>Meko connection</h1><p>Connect your downloaded key from this device.</p></div></div>
           <div className="panel info connectionform">
             <LockKeyhole size={22}/><h2>{configured?"Connection ready":"Connect your Meko account"}</h2>

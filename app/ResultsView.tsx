@@ -3,10 +3,10 @@ import { useState } from "react";
 import { ArrowDownToLine, CheckCircle2, ClipboardCheck, FileSearch, ShieldCheck } from "lucide-react";
 import { getResult, type Run } from "../lib/ledger";
 
-export default function ResultsView({runs,current,select,review,verify,exportRun,busy,valid,start,archive,exportSession}:{
+export default function ResultsView({runs,current,select,review,verify,exportRun,busy,valid,start,archive,exportSession,replay}:{
   runs:Run[]; current?:Run; select:(id:string)=>void;
   review:(status:"approved"|"declined",note:string)=>Promise<boolean>;
-  verify:()=>void; exportRun:()=>void; busy:boolean; valid:string; start:()=>void; archive:()=>void; exportSession:()=>void;
+  verify:()=>void; exportRun:()=>void; busy:boolean; valid:string; start:()=>void; archive:()=>void; exportSession:()=>void; replay:()=>void;
 }) {
   const [filter,setFilter]=useState("all");
   const [search,setSearch]=useState("");
@@ -29,10 +29,15 @@ export default function ResultsView({runs,current,select,review,verify,exportRun
       </section>
       <section className="panel"><div className="panelhead"><h2>Result inspector</h2><ClipboardCheck size={20}/></div>
         {current&&result? <div className="resultbody">
-          <div className="resultmeta"><span className="tag">{current.mode==="live"?"MEKO LIVE":current.mode==="demo"?"LOCAL TEST":current.mode==="observe"?"MEMNORA LIVE":current.mode==="handoff"?"SHARED MEMORY":"IMPORT"}</span><span>{current.id.slice(0,8)}</span>{current.archived&&<span className="tag">ARCHIVED</span>}</div>
+          <div className="resultmeta"><span className="tag">{current.mode==="live"?"MEKO LIVE":current.mode==="demo"?"LOCAL TEST":current.mode==="observe"?"MEMNORA LIVE":current.mode==="handoff"?"SHARED MEMORY":current.mode==="suite"?"AUDIT SCENARIO":"IMPORT"}</span><span>{current.id.slice(0,8)}</span>{current.archived&&<span className="tag">ARCHIVED</span>}</div>
           <div className="outcomebox"><small>RECORDED OUTCOME</small><h2>{result.outcome}</h2><p>{result.status}</p></div>
           {current.mode==="handoff"?<><h3>Agent handoff</h3><p className="resulttext">{current.note}</p></>:current.mode==="observe"?<><h3>Service health</h3><pre>{current.events.find(e=>e.step==="Service health")?.output}</pre></>:<><h3>{current.mode==="import"?"Imported response":"AI response"}</h3><p className="resulttext">{result.answer||"No model-generated answer was recorded for this run."}</p></>}
-          <h3>Decision basis</h3><p className="resulttext">{current.events.find(e=>e.step==="Policy evaluation")?.output||"No policy evaluation recorded."}</p>
+          <h3>Why this decision?</h3><p className="resulttext">{(()=>{
+            const output=current.events.find(e=>e.step==="Policy evaluation")?.output;
+            if(current.mode==="suite" && output){try{return JSON.parse(output).reason as string;}catch{}}
+            return output||"No policy evaluation recorded.";
+          })()}</p>
+          {current.mode==="suite"&&<p className="note">Synthetic scenario · Trynary outcome {current.decision>0?"+1":current.decision}. The policy lens uses the recorded inputs and referenced Meko evidence.</p>}
           <h3>Evidence and provenance</h3>
           {result.evidence.length?result.evidence.map((e,i)=><details className="evidence" key={i}><summary>{e.step}</summary><p>Recorded {new Date(e.at).toLocaleString()}</p><pre>{e.output}</pre><code>{e.hash}</code></details>):<p>No supporting context recorded.</p>}
           <h3>Review</h3>
@@ -41,7 +46,7 @@ export default function ResultsView({runs,current,select,review,verify,exportRun
               {!choice?<div className="resultactions"><button className="outline" onClick={()=>setChoice("approved")}>Approve review</button><button className="outline" onClick={()=>setChoice("declined")}>Decline review</button></div>:
               <form onSubmit={async e=>{e.preventDefault();if(await review(choice,note)){setChoice(null);setNote("");}}}><label>Reason for {choice==="approved"?"approval":"decline"}<textarea required maxLength={2000} value={note} onChange={e=>setNote(e.target.value)} rows={3}/></label><div className="resultactions"><button className="primary" disabled={busy||!note.trim()}>Save review</button><button type="button" className="outline" onClick={()=>setChoice(null)}>Cancel</button></div></form>}
             </>:<p className="resulttext">No pending human review.</p>}
-          <div className="resultactions"><button className="outline" onClick={verify}><ShieldCheck size={16}/> Verify record</button><button className="outline" onClick={exportRun}><ArrowDownToLine size={16}/> Export evidence</button><button className="outline" onClick={exportSession}>Export Memnora session</button><button className="outline" disabled={busy} onClick={archive}>{current.archived?"Restore to Hot Ledger":"Archive to Cold Ledger"}</button></div>
+          <div className="resultactions">{current.mode==="suite"&&<button className="primary" onClick={replay}>Replay decision</button>}<button className="outline" onClick={verify}><ShieldCheck size={16}/> Verify record</button><button className="outline" onClick={exportRun}><ArrowDownToLine size={16}/> Export evidence</button><button className="outline" onClick={exportSession}>Export Memnora session</button><button className="outline" disabled={busy} onClick={archive}>{current.archived?"Restore to Hot Ledger":"Archive to Cold Ledger"}</button></div>
           {valid&&<p className="verify"><CheckCircle2 size={15}/> {valid}</p>}
           <details className="evidence"><summary>Full decision trace</summary>{current.events.map((e,i)=><div key={i}><h3>{e.step}</h3><small>{e.agent} · {e.at}</small><p>Input</p><pre>{e.input}</pre><p>Output</p><pre>{e.output}</pre><code>{e.hash}</code></div>)}</details>
         </div>:<p className="empty">Select a result to inspect it.</p>}

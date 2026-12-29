@@ -59,3 +59,37 @@ Connection page. Do not commit keys or database contents.
 
 This hosted workspace remains private. A public source repository and
 hackathon submission have not been published by the application.
+
+## Auditability review and scenario walkthrough
+
+The official ContextCon “Show Your Work” brief asks for end-to-end traces,
+readability for non-engineers, multiple agents, and replay or resume. It
+expects at least ten decision traces and an explanation and audit report.
+See https://www.hackerearth.com/lp/challenges/contextcon
+
+1. In **Hackathon demo**, load your Meko key and run the live handoff.
+2. Once the handoff succeeds, choose **Create 10 audit scenarios**.
+3. In **Results**, select a scenario and read **Why this decision?**.
+4. Use **Replay decision** to recompute its recorded policy inputs.
+5. Use **Verify record** and **Export evidence** for the audit report.
+
+The Trynary Method maps +1 to within threshold, 0 to human review and
+−1 to an explicit blocked-recipient constraint. The Trysolidex policy lens
+checks input validity, explicit constraints, evidence and the threshold.
+The implementation is a deterministic policy evaluator. Its synthetic
+blocked-recipient rule is a local test constraint. The original handoff
+writes and retrieves a rule from Meko. The ten scenarios reuse that
+verified handoff and record local traces referencing its hash. They do not
+make ten independent Meko searches or create Meko-native trace records.
+Replay recomputes the local decision without external actions. No payment
+is executed. Hash chains are local integrity checks, not external signatures.
+
+Run the policy and integrity tests with Node.js 24:
+`node --experimental-strip-types --test tests/policy.test.mjs`.
+
+### Recording plan
+
+Show the successful handoff, create the ten scenarios, open one result,
+read its explanation, expand the Meko evidence, replay and verify the
+record, then export evidence. Keep the video under five minutes. Avoid
+showing API keys or private account information.
