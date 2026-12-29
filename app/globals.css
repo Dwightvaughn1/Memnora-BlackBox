@@ -23,3 +23,12 @@
 .chatbubble summary{cursor:pointer}
 .chatbubble code{display:block;font-size:10px}
 @media(max-width:760px){.chatselectors{grid-template-columns:1fr;gap:0}.chatselectors .connectlabel{margin:8px 0}.chatlog{padding:10px;max-height:60vh}.chatbubble{max-width:96%;padding:12px}.chatpanel{padding:15px}}
+.spaceslayout{display:grid;grid-template-columns:minmax(180px,240px) minmax(0,1fr);gap:16px;align-items:start}
+.spaceindex .item{width:100%;margin-top:8px;text-align:left}
+.spaceheading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.spacechatlog{display:flex;flex-direction:column;gap:12px;min-height:230px;max-height:60vh}
+.spacechatlog .chatbubble{max-width:90%}
+.spacesettings{margin-top:20px;border-top:1px solid var(--line);padding-top:16px}
+.spacesettings code{display:block;background:#eef2f7;padding:8px;border-radius:6px;overflow-wrap:anywhere}
+.chatbubble select{max-width:100%;padding:6px}
+@media(max-width:760px){.spaceslayout{grid-template-columns:1fr}.spaceindex,.spacechat{padding:15px}.spaceindex .item{display:inline-flex;width:auto;margin:5px 5px 0 0}.spaceheading{flex-wrap:wrap}.spacechatlog .chatbubble{max-width:96%}}

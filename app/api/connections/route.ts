@@ -28,6 +28,7 @@ export async function POST(req:Request) {
       if(!env.BLACKBOX_VAULT_KEY)return Response.json({error:"Key storage unavailable."},{status:503});
       const connection=(await connectionRows(env.DB,user.userId)).find(c=>c.id===b.id);
       if(!connection)return Response.json({error:"Connection not found."},{status:404});
+      if(connection.provider==="external")return Response.json({error:"Use the inbox token for external chatbots."},{status:400});
       const parsed=parseKeyInput(b.key||"",connection.provider);
       if(parsed.error)return Response.json({error:parsed.error},{status:400});
       let message="Key replaced.";
@@ -53,6 +54,10 @@ export async function POST(req:Request) {
     if(!env.BLACKBOX_VAULT_KEY)return Response.json({error:"Key storage unavailable."},{status:503});
     if(b.action!=="add"||!b.provider||!connectionProviders.includes(b.provider)||typeof b.name!=="string"||!b.name.trim()||b.name.trim().length>80)
       return Response.json({error:"Enter a name and supported provider."},{status:400});
+    if(b.provider==="external") {
+      const connection=await addConnection(env.DB,env.BLACKBOX_VAULT_KEY,user.userId,{name:b.name.trim(),provider:"external",model:"External chatbot"},crypto.randomUUID());
+      return Response.json({connection});
+    }
     const model=(b.model||defaultModels[b.provider]).trim();
     if(!/^[a-zA-Z0-9._:/-]{1,120}$/.test(model))return Response.json({error:"Enter a valid model ID."},{status:400});
     const legacyProvider=b.provider==="xai"?"grok":b.provider;

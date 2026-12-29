@@ -4,7 +4,7 @@ import type {Connection,ConnectionProvider} from "../lib/provider-vault";
 import {defaultModels,type Turn} from "../lib/feedback";
 import type {Run} from "../lib/ledger";
 
-const labels:Record<ConnectionProvider,string>={openai:"OpenAI",xai:"Grok · xAI",groq:"Groq",gemini:"Gemini"};
+const labels:Record<ConnectionProvider,string>={openai:"OpenAI",xai:"Grok · xAI",groq:"Groq",gemini:"Gemini",external:"External chatbot"};
 type Legacy="openai"|"grok"|"groq"|"gemini";
 export function ExchangeTrace({run}:{run:Run}) {
   return <div><h3>Feedback transcript</h3>

@@ -31,9 +31,16 @@ export default function ResultsView({runs,current,select,review,verify,exportRun
       </section>
       <section className="panel"><div className="panelhead"><h2>Result inspector</h2><ClipboardCheck size={20}/></div>
         {current&&result? <div className="resultbody">
-          <div className="resultmeta"><span className="tag">{current.mode==="live"?"MEKO LIVE":current.mode==="demo"?"LOCAL TEST":current.mode==="observe"?"MEMNORA LIVE":current.mode==="handoff"?"SHARED MEMORY":current.mode==="suite"?"AUDIT SCENARIO":current.mode==="consensus"?"MODEL REVIEW":current.mode==="exchange"?"FEEDBACK EXCHANGE":"IMPORT"}</span><span>{current.id.slice(0,8)}</span>{current.archived&&<span className="tag">ARCHIVED</span>}</div>
+          <div className="resultmeta"><span className="tag">{current.mode==="live"?"MEKO LIVE":current.mode==="demo"?"LOCAL TEST":current.mode==="observe"?"MEMNORA LIVE":current.mode==="handoff"?"SHARED MEMORY":current.mode==="suite"?"AUDIT SCENARIO":current.mode==="consensus"?"MODEL REVIEW":current.mode==="exchange"?"FEEDBACK EXCHANGE":current.mode==="agent"?"AGENT SPACE":"IMPORT"}</span><span>{current.id.slice(0,8)}</span>{current.archived&&<span className="tag">ARCHIVED</span>}</div>
           <div className="outcomebox"><small>RECORDED OUTCOME</small><h2>{result.outcome}</h2><p>{result.status}</p></div>
-          {current.mode==="exchange"?<ChatTranscript run={current}/>:current.mode==="consensus"?<ModelComparison run={current} inspect={select}/>:<>
+          {current.mode==="agent"?<div><h3>Agent messages</h3>
+            {current.events.filter(e=>["Incoming prompt","Model response","Model error"].includes(e.step)).map(e=>{
+              let text=e.input;
+              if(e.step==="Model response"){try{text=JSON.parse(e.output).response||"";}catch{}}
+              if(e.step==="Model error")text=e.output;
+              return <div className="chatbubble" key={e.hash}><small>{e.agent} · {e.step}</small><p>{text}</p></div>;
+            })}
+          </div>:current.mode==="exchange"?<ChatTranscript run={current}/>:current.mode==="consensus"?<ModelComparison run={current} inspect={select}/>:<>
           {current.mode==="handoff"?<><h3>Agent handoff</h3><p className="resulttext">{current.note}</p></>:current.mode==="observe"?<><h3>Service health</h3><pre>{current.events.find(e=>e.step==="Service health")?.output}</pre></>:<><h3>{current.mode==="import"?"Imported response":"AI response"}</h3><p className="resulttext">{result.answer||"No model-generated answer was recorded for this run."}</p></>}
           <h3>Why this decision?</h3><p className="resulttext">{(()=>{
             const output=current.events.find(e=>e.step==="Policy evaluation")?.output;

@@ -1,5 +1,5 @@
 export type EventRecord = { step: string; agent: string; input: string; output: string; at: string; previous: string; hash: string };
-export type Run = { id: string; created: string; title: string; mode: "demo" | "live" | "import" | "observe" | "handoff" | "suite" | "consensus" | "exchange"; decision: number; events: EventRecord[]; note: string; archived?: boolean };
+export type Run = { id: string; created: string; title: string; mode: "demo" | "live" | "import" | "observe" | "handoff" | "suite" | "consensus" | "exchange" | "agent"; decision: number; events: EventRecord[]; note: string; archived?: boolean };
 const encoder = new TextEncoder();
 export async function digest(value: string) {
   const bytes = await crypto.subtle.digest("SHA-256", encoder.encode(value));
@@ -50,10 +50,10 @@ export function getResult(run: Run) {
     try { review=JSON.parse(reviewEvent.output) as Review; } catch { /* legacy record */ }
   }
   return {
-    status: run.mode==="exchange" ? "Feedback exchange" : run.mode==="consensus" ? "Model review" : run.mode==="suite" && run.decision===-1 ? "Rejected" : run.mode==="handoff" && run.decision===-2 ? "Retrieval unverified" : run.mode==="observe" ? "Observed" : run.mode==="import" ? "Imported" : review ? (review.status==="approved"?"Review approved":"Review declined") : run.decision===0 ? "Needs review" : "Within threshold",
+    status: run.mode==="agent" ? "Agent message" : run.mode==="exchange" ? "Feedback exchange" : run.mode==="consensus" ? "Model review" : run.mode==="suite" && run.decision===-1 ? "Rejected" : run.mode==="handoff" && run.decision===-2 ? "Retrieval unverified" : run.mode==="observe" ? "Observed" : run.mode==="import" ? "Imported" : review ? (review.status==="approved"?"Review approved":"Review declined") : run.decision===0 ? "Needs review" : "Within threshold",
     answer: answer || (run.mode==="import" ? run.events.find(e=>e.step==="Imported exchange")?.output || "" : ""),
     review,
-    outcome: run.mode==="exchange" ? "Model feedback exchange" : run.mode==="consensus" ? "Independent model comparison" : run.mode==="suite" && run.decision===-1 ? "Rejected by constraint" : run.mode==="handoff" && run.decision===-2 ? "No verified decision" : run.mode==="observe" ? "Live service health observation" : run.mode==="import" ? "Imported exchange · unverified" : run.decision===0 ? "Human approval required" : "Within payment threshold",
+    outcome: run.mode==="agent" ? "Agent space conversation" : run.mode==="exchange" ? "Model feedback exchange" : run.mode==="consensus" ? "Independent model comparison" : run.mode==="suite" && run.decision===-1 ? "Rejected by constraint" : run.mode==="handoff" && run.decision===-2 ? "No verified decision" : run.mode==="observe" ? "Live service health observation" : run.mode==="import" ? "Imported exchange · unverified" : run.decision===0 ? "Human approval required" : "Within payment threshold",
     evidence: run.events.filter(e=>["Context search","Shared memory lookup","Imported exchange","Provenance","Service health","Shared memory write"].includes(e.step)),
     lastOutput: last?.output || ""
   };

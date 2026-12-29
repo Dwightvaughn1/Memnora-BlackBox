@@ -32,7 +32,7 @@ export async function deleteProvider(db:D1Database,owner:string,provider:Provide
   await db.prepare("DELETE FROM provider_keys WHERE owner=? AND provider=?").bind(owner,provider).run();
 }
 
-export const connectionProviders=["openai","xai","groq","gemini"] as const;
+export const connectionProviders=["openai","xai","groq","gemini","external"] as const;
 export type ConnectionProvider=typeof connectionProviders[number];
 export type Connection={id:string;name:string;provider:ConnectionProvider;model:string;created:string};
 export async function connectionRows(db:D1Database,owner:string):Promise<Connection[]> {

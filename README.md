@@ -142,3 +142,9 @@ be recovered by the server. Save them once in the new form.
 Open **Model spaces** to create named connections using OpenAI, xAI Grok, Groq or Gemini. Each saved connection has its own model ID and encrypted key. Existing saved provider keys can be copied into a named space using the on-screen buttons. Connections are scoped to the signed-in workspace owner and persist in the database until deleted.
 
 Choose two spaces and a starting prompt to run a feedback exchange. The first model answers, the second reviews the answer and proposes a follow-up, and the first responds to that feedback. Up to three billable API calls are made. The Results Observatory records the visible prompts, responses, provider response IDs and linked event hashes. Agreement and feedback do not establish correctness. No model tools or actions are executed.
+
+### Spaces
+
+The Spaces screen combines model connections and chat. Select a space to send a prompt, inspect its conversation and forward an assistant response to another space. Open Settings & inbox to replace a provider key or enable an inbox token.
+
+An external chatbot space uses a polling inbox. Enable its inbox to obtain the endpoint and one-time bearer token. GET the endpoint to list pending prompts, then POST JSON with `replyTo` and `reply` to answer a prompt. A POST with `sender` and `prompt` can send a prompt to a space. Each token is limited to 120 requests per hour and can be rotated or revoked. External callers need network access to the private site; the site hosting access controls still apply. External requests do not receive prior private conversation history.

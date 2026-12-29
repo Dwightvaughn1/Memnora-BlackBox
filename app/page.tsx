@@ -8,10 +8,11 @@ import DemoView from "./DemoView";
 import ModelReviewView from "./ModelReviewView";
 import ModelSpacesView from "./ModelSpacesView";
 import AIChatView from "./AIChatView";
+import SpacesView from "./SpacesView";
 
-type Section = "AI chat" | "Model spaces" | "Model review" | "Hackathon demo" | "Live status" | "Results" | "Overview" | "Hot Ledger" | "Cold Ledger" | "Memory" | "Architecture" | "Connection";
+type Section = "Spaces" | "AI chat" | "Model spaces" | "Model review" | "Hackathon demo" | "Live status" | "Results" | "Overview" | "Hot Ledger" | "Cold Ledger" | "Memory" | "Architecture" | "Connection";
 const nav: {name:Section; icon:typeof Activity}[] = [
-  {name:"Overview",icon:Activity},{name:"Hackathon demo",icon:Play},{name:"Results",icon:FileText},{name:"AI chat",icon:MessageCircle},{name:"Model spaces",icon:Layers3},{name:"Model review",icon:ShieldCheck},{name:"Live status",icon:Activity},{name:"Hot Ledger",icon:Radio},{name:"Cold Ledger",icon:Archive},
+  {name:"Overview",icon:Activity},{name:"Hackathon demo",icon:Play},{name:"Results",icon:FileText},{name:"Spaces",icon:MessageCircle},{name:"Live status",icon:Activity},{name:"Hot Ledger",icon:Radio},{name:"Cold Ledger",icon:Archive},
   {name:"Memory",icon:Database},{name:"Architecture",icon:GitBranch},{name:"Connection",icon:LockKeyhole}
 ];
 const initialPrompt="Retrieve the Memnora BlackBox payment approval rule. Can a $750 payment proceed without human approval?";
@@ -97,6 +98,9 @@ export default function Home() {
       setRuns(old=>[d.run,...old]);setSelected(d.run.id);setSection("Results");setValid("");setNotice("Model comparison saved.");
     }catch(e){setError(String(e instanceof Error?e.message:e));}finally{setBusy(false);}
   }
+  function refreshLedger() {
+    fetch("/api/ledger",{cache:"no-store"}).then(r=>r.json() as Promise<{runs?:Run[]}>).then(d=>{if(d.runs)setRuns(d.runs);}).catch(()=>{});
+  }
   async function runFeedback(first:string,second:string,prompt:string,parent?:string) {
     setBusy(true);setError("");setNotice("");
     try {
@@ -161,6 +165,7 @@ export default function Home() {
         {notice&&<div className="success" role="status"><Check size={16}/>{notice}<button onClick={()=>setNotice("")} aria-label="Dismiss"><X size={15}/></button></div>}
         <div hidden={section!=="Model spaces"}><ModelSpacesView runs={runs} busy={busy} run={async(a,b,p)=>{await runFeedback(a,b,p);}} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/></div>
         <div hidden={section!=="Model review"}><ModelReviewView runs={runs} busy={busy} complete={runModelReview} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/></div>
+        {section==="Spaces"&&<SpacesView runs={runs} onChanged={refreshLedger} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/>}
         {section==="AI chat"&&<AIChatView runs={runs} selected={selected} busy={busy} send={runFeedback} select={setSelected} openSpaces={()=>go("Model spaces")}/>}
         {section==="Hackathon demo"&&<DemoView hasKey={!!mekoKey.trim()} loadKey={key=>{setMekoKey(key);setDatapack("default");}} busy={busy} run={runHandoff} suite={runSuite} runs={runs} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/>}
         {section==="Live status"&&<HealthView runs={runs} observe={observeMemnora} busy={busy} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/>}
