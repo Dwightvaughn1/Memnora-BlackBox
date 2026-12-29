@@ -19,17 +19,20 @@ export async function POST(req:Request) {
     const kz=await connectionSecret(env.DB,env.BLACKBOX_VAULT_KEY,user.userId,z.id);
     const clean=(s:string)=>redact(s.split(ka).join("[REDACTED]").split(kz).join("[REDACTED]"));
     const prompt=clean(b.prompt.trim()), turns:Turn[]=[], events:EventRecord[]=[];
-    let failure="";
+    let failure="",stage="";
     await append(events,"Exchange request","BlackBox",prompt,JSON.stringify({first:a.name,second:z.name}));
     try {
+      stage="First turn · "+a.name+" ("+a.provider+")";
       const one=await askModel(a,ka,prompt);
       one.response=clean(one.response);turns.push(one);
+      stage="Feedback turn · "+z.name+" ("+z.provider+")";
       const two=await askModel(z,kz,"Review this peer response to the original task. Give feedback and a follow-up prompt for the first model.\n"+JSON.stringify({task:prompt,peer:one.response}));
       two.response=clean(two.response);turns.push(two);
+      stage="Follow-up turn · "+a.name+" ("+a.provider+")";
       const three=await askModel(a,ka,"Respond to the peer's feedback and follow-up. Revise your answer if warranted and explain briefly.\n"+JSON.stringify({task:prompt,previous:one.response,feedback:two.response}));
       three.response=clean(three.response);turns.push(three);
     } catch(e) {
-      failure=e instanceof Error&&/^Provider returned (HTTP \d+|no text\.)$/.test(e.message)?e.message:"A provider request failed or timed out.";
+      failure=e instanceof Error&&/^(HTTP \d+:|Provider returned)/.test(e.message)?stage+" — "+e.message:stage+" — Provider request failed or timed out.";
     }
     for(const t of turns) {
       t.prompt=clean(t.prompt);

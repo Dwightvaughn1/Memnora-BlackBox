@@ -34,6 +34,25 @@ export default function ModelSpacesView({runs,busy,run,inspect}:{runs:Run[];busy
   const [notice,setNotice]=useState("");
   const [saving,setSaving]=useState(false);
   const [confirmDelete,setConfirmDelete]=useState(false);
+  const [replace,setReplace]=useState(false);
+  const [replacement,setReplacement]=useState("");
+  async function test(id:string) {
+    setSaving(true);setNotice("Checking provider…");
+    try {
+      const r=await fetch("/api/connections",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"test",id})});
+      const d=await r.json() as {message?:string;error?:string};
+      setNotice(d.message||d.error||"Connection check failed.");
+    }catch{setNotice("Connection check failed.");}finally{setSaving(false);}
+  }
+  async function saveReplacement(id:string) {
+    setSaving(true);setNotice("");
+    try {
+      const r=await fetch("/api/connections",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"replace",id,key:replacement})});
+      const d=await r.json() as {error?:string};
+      if(!r.ok)throw new Error(d.error||"Could not replace key.");
+      setReplacement("");setReplace(false);setNotice("Key replaced. Test the connection to check it.");
+    }catch(e){setNotice(e instanceof Error?e.message:"Could not replace key.");}finally{setSaving(false);}
+  }
   async function refresh() {
     try {
       const r=await fetch("/api/connections",{cache:"no-store"});
@@ -66,7 +85,7 @@ export default function ModelSpacesView({runs,busy,run,inspect}:{runs:Run[];busy
     <div className="workspace">
       <section className="panel info">
         <h2>Model spaces</h2>
-        {connections.map(c=><button className={active===c.id?"item chosen":"item"} key={c.id} onClick={()=>{setActive(c.id);setConfirmDelete(false);}}><b>{c.name}</b><small>{labels[c.provider]} · {c.model}</small></button>)}
+        {connections.map(c=><button className={active===c.id?"item chosen":"item"} key={c.id} onClick={()=>{setActive(c.id);setConfirmDelete(false);setReplace(false);setReplacement("");}}><b>{c.name}</b><small>{labels[c.provider]} · {c.model}</small></button>)}
         {!connections.length&&<p>No spaces yet.</p>}
         <button className="outline" onClick={()=>{setActive("");setConfirmDelete(false);}}>Add a space</button>
       </section>
@@ -75,6 +94,13 @@ export default function ModelSpacesView({runs,busy,run,inspect}:{runs:Run[];busy
           <div className="eyebrow">MODEL SPACE</div><h2>{current.name}</h2>
           <p>{labels[current.provider]} · {current.model}</p><p className="verify">API key saved privately</p>
           <p>Use this space in a feedback exchange below. Keys stay saved across visits.</p>
+          <div className="resultactions"><button className="outline" disabled={saving} onClick={()=>test(current.id)}>Test connection</button>
+            <button className="outline" onClick={()=>setReplace(!replace)}>Replace key</button></div>
+          {replace&&<form onSubmit={e=>{e.preventDefault();saveReplacement(current.id);}}>
+            <label className="connectlabel">New {labels[current.provider]} API key<input type="password" autoComplete="off" required value={replacement} onChange={e=>setReplacement(e.target.value)}/></label>
+            <label className="connectlabel">Or choose key text file<input type="file" accept=".txt,text/plain" onChange={async e=>{const f=e.target.files?.[0];if(f&&f.size<10000)setReplacement((await f.text()).trim());}}/></label>
+            <button className="primary" disabled={saving||!replacement.trim()}>Save replacement</button>
+          </form>}
           {!confirmDelete?<button className="outline" onClick={()=>setConfirmDelete(true)}>Delete space</button>:<div><p>Delete this connection and its saved key?</p><button className="primary" disabled={saving} onClick={async()=>{if(await update({action:"delete",id:current.id})){setActive("");setFirst("");setSecond("");setConfirmDelete(false);}}}>Confirm delete</button> <button className="outline" onClick={()=>setConfirmDelete(false)}>Cancel</button></div>}
         </>:<form onSubmit={async e=>{e.preventDefault();await update({action:"add",name,provider,model,key});}}>
           <h2>Add a model space</h2>
@@ -91,9 +117,9 @@ export default function ModelSpacesView({runs,busy,run,inspect}:{runs:Run[];busy
       {legacy.map(l=><button className="outline" key={l} disabled={saving||!available} onClick={()=>{const p=l==="grok"?"xai":l;update({action:"add",name:labels[p],provider:p,model:defaultModels[p],legacy:l});}}>Create {labels[l==="grok"?"xai":l]} space</button>)}
     </div>}
     <div className="panel info" style={{marginTop:16}}>
-      <h2>Feedback exchange</h2><p>The first model answers, the second reviews and sends feedback, then the first responds. All three turns are recorded. Each run makes up to three billable API calls.</p>
-      <label className="connectlabel">First space<select value={first} onChange={e=>setFirst(e.target.value)}><option value="">Select a space</option>{connections.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label>
-      <label className="connectlabel">Feedback space<select value={second} onChange={e=>setSecond(e.target.value)}><option value="">Select a space</option>{connections.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label>
+      <h2>Feedback exchange</h2><p>Test each space first if a previous exchange returned HTTP 401. </p><p>The first model answers, the second reviews and sends feedback, then the first responds. All three turns are recorded. Each run makes up to three billable API calls.</p>
+      <label className="connectlabel">First space<select value={first} onChange={e=>setFirst(e.target.value)}><option value="">Select a space</option>{connections.map(c=><option value={c.id} key={c.id}>{c.name} · {labels[c.provider]} · {c.id.slice(0,6)}</option>)}</select></label>
+      <label className="connectlabel">Feedback space<select value={second} onChange={e=>setSecond(e.target.value)}><option value="">Select a space</option>{connections.map(c=><option value={c.id} key={c.id}>{c.name} · {labels[c.provider]} · {c.id.slice(0,6)}</option>)}</select></label>
       <label className="connectlabel">Starting prompt<textarea rows={5} maxLength={4000} value={prompt} onChange={e=>setPrompt(e.target.value)}/></label>
       <button className="primary" disabled={busy||!first||!second||first===second||!prompt.trim()} onClick={()=>run(first,second,prompt)}>{busy?"Exchange running…":"Run feedback exchange"}</button>
     </div>

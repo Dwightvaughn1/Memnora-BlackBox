@@ -1,7 +1,7 @@
 import {env} from "cloudflare:workers";
 import {getChatGPTUser} from "../../chatgpt-auth";
-import {addConnection,connectionRows,removeConnection,connectionProviders,keyRows,readProvider,type ConnectionProvider} from "../../../lib/provider-vault";
-import {defaultModels} from "../../../lib/feedback";
+import {addConnection,connectionRows,removeConnection,replaceConnectionKey,connectionSecret,connectionProviders,keyRows,readProvider,type ConnectionProvider} from "../../../lib/provider-vault";
+import {defaultModels,checkConnection} from "../../../lib/feedback";
 export const dynamic="force-dynamic";
 function configuredKey(p:string) {
   return p==="openai"?env.OPENAI_API_KEY:p==="grok"?env.XAI_API_KEY:p==="groq"?env.GROQ_API_KEY:p==="gemini"?env.GEMINI_API_KEY:undefined;
@@ -23,6 +23,22 @@ export async function POST(req:Request) {
     return Response.json({error:"Invalid request."},{status:403});
   try {
     const b=await req.json() as {action?:string;id?:string;name?:string;provider?:ConnectionProvider;model?:string;key?:string;legacy?:string};
+    if(b.action==="replace"&&typeof b.id==="string") {
+      if(!env.BLACKBOX_VAULT_KEY)return Response.json({error:"Key storage unavailable."},{status:503});
+      if(!(await connectionRows(env.DB,user.userId)).some(c=>c.id===b.id))return Response.json({error:"Connection not found."},{status:404});
+      const key=b.key?.trim();
+      if(!key||key.length<12||key.length>512||/\s/.test(key))return Response.json({error:"Enter the full API key."},{status:400});
+      await replaceConnectionKey(env.DB,env.BLACKBOX_VAULT_KEY,user.userId,b.id,key);
+      return Response.json({ok:true});
+    }
+    if(b.action==="test"&&typeof b.id==="string") {
+      const c=(await connectionRows(env.DB,user.userId)).find(x=>x.id===b.id);
+      if(!c)return Response.json({error:"Connection not found."},{status:404});
+      if(!env.BLACKBOX_VAULT_KEY)return Response.json({error:"Key storage unavailable."},{status:503});
+      const key=await connectionSecret(env.DB,env.BLACKBOX_VAULT_KEY,user.userId,c.id);
+      try{return Response.json(await checkConnection(c,key));}
+      catch{return Response.json({ok:false,message:"Could not reach the provider. Try again."});}
+    }
     if(b.action==="delete"&&typeof b.id==="string"){await removeConnection(env.DB,user.userId,b.id);return Response.json({ok:true});}
     if(!env.BLACKBOX_VAULT_KEY)return Response.json({error:"Key storage unavailable."},{status:503});
     if(b.action!=="add"||!b.provider||!connectionProviders.includes(b.provider)||typeof b.name!=="string"||!b.name.trim()||b.name.trim().length>80)

@@ -20,10 +20,26 @@ export async function askModel(c:Connection,key:string,prompt:string):Promise<Tu
     body={model:c.model,messages:[{role:"system",content:instruction},{role:"user",content:prompt}],max_tokens:1024};
   }
   const r=await fetch(url,{method:"POST",headers:h,body:JSON.stringify(body),signal:AbortSignal.timeout(45000),redirect:"error"});
-  if(!r.ok)throw new Error("Provider returned HTTP "+r.status);
+  if(!r.ok)throw new Error(providerError(r.status));
   const d=await r.json() as {id?:string;responseId?:string;usage?:unknown;usageMetadata?:unknown;choices?:{message?:{content?:string}}[];output?:{type?:string;content?:{type?:string;text?:string}[]}[];candidates?:{content?:{parts?:{text?:string;thought?:boolean}[]}}[]};
   const response=c.provider==="gemini"?(d.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||"").join(""):
     c.provider==="xai"?(d.output||[]).filter(o=>o.type==="message").flatMap(o=>o.content||[]).filter(p=>p.type==="output_text").map(p=>p.text||"").join(""):d.choices?.[0]?.message?.content||"";
   if(!response.trim())throw new Error("Provider returned no text.");
   return {connectionId:c.id,name:c.name,model:c.model,provider:c.provider,prompt:redact(prompt),response:redact(response.split(key).join("[REDACTED]")).slice(0,12000),responseId:d.id||d.responseId,usage:d.usage||d.usageMetadata};
+}
+
+export function providerError(status:number) {
+  if(status===401)return "HTTP 401: the provider rejected this API key. Check the key and selected provider.";
+  if(status===403)return "HTTP 403: the provider denied access. Check project permissions.";
+  if(status===429)return "HTTP 429: the provider rate limit or quota was reached.";
+  if(status===404)return "HTTP 404: the requested model or endpoint was not found.";
+  return "Provider returned HTTP "+status+".";
+}
+// A model-list request checks authentication without generating tokens.
+export async function checkConnection(c:Connection,key:string) {
+  const urls={openai:"https://api.openai.com/v1/models",xai:"https://api.x.ai/v1/models",groq:"https://api.groq.com/openai/v1/models",gemini:"https://generativelanguage.googleapis.com/v1beta/models"};
+  const headers:Record<string,string>=c.provider==="gemini"?{"x-goog-api-key":key}:{Authorization:"Bearer "+key};
+  const r=await fetch(urls[c.provider],{headers,signal:AbortSignal.timeout(15000),redirect:"error"});
+  if(!r.ok)return {ok:false,message:providerError(r.status)};
+  return {ok:true,message:"Provider accepted the key for model listing. Model generation access is checked when you run an exchange."};
 }

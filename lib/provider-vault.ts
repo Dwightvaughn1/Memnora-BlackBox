@@ -59,3 +59,10 @@ export async function removeConnection(db:D1Database,owner:string,id:string) {
   await connectionRows(db,owner);
   await db.prepare("DELETE FROM model_connections WHERE owner=? AND id=?").bind(owner,id).run();
 }
+
+export async function replaceConnectionKey(db:D1Database,secret:string,owner:string,id:string,value:string) {
+  const key=await vaultKey(secret),iv=crypto.getRandomValues(new Uint8Array(12));
+  const data=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:enc.encode(owner+":"+id)},key,enc.encode(value));
+  await db.prepare("UPDATE model_connections SET ciphertext=?,iv=? WHERE owner=? AND id=?")
+    .bind(base64(new Uint8Array(data)),base64(iv),owner,id).run();
+}
