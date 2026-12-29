@@ -9,3 +9,17 @@
 .resultsearch{padding:12px 12px 0}.resultsearch label{display:flex;flex-direction:column;gap:5px;color:var(--muted);font-size:13px;font-weight:600}.resultsearch input{width:100%;padding:9px;border:1px solid #ccd6e2;border-radius:8px;background:white;color:var(--ink)}
 .healthgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}.healthgrid>div{border:1px solid var(--line);border-radius:9px;padding:12px;overflow-wrap:anywhere}.healthgrid small,.healthgrid strong{display:block}.healthgrid small{color:var(--muted);margin-bottom:4px}
 .demopanel{max-width:760px}.demopanel ol{list-style:decimal;padding-left:24px;margin:14px 0;color:var(--muted);line-height:1.8}.keyupload{display:flex;flex-direction:column;gap:8px;font-weight:650;color:var(--ink);margin:15px 0}.keyupload input{border:1px solid var(--line);padding:10px;border-radius:8px;width:100%;font-size:14px}
+.chatpanel{max-width:900px}
+.chatselectors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.chatlog{border:1px solid var(--line);border-radius:14px;padding:16px;background:#f5f7fb;min-height:150px;max-height:65vh;overflow-y:auto}
+.chattranscript{display:flex;flex-direction:column;gap:12px;margin-bottom:16px}
+.chatbubble{max-width:88%;padding:13px 16px;border:1px solid #d7e2f1;border-radius:15px;background:white;overflow-wrap:anywhere}
+.chatbubble small{display:block;font-size:12px;font-weight:650;color:#49617c}
+.chatbubble p{white-space:pre-wrap;color:var(--ink);line-height:1.55;margin:8px 0}
+.userbubble{align-self:flex-end;background:#e5edff;border-color:#c7d7ff}
+.firstbubble{align-self:flex-start;background:#fff}
+.secondbubble{align-self:flex-end;background:#e2f3ee;border-color:#badfd2}
+.chatbubble details{margin-top:8px;font-size:13px;color:var(--muted)}
+.chatbubble summary{cursor:pointer}
+.chatbubble code{display:block;font-size:10px}
+@media(max-width:760px){.chatselectors{grid-template-columns:1fr;gap:0}.chatselectors .connectlabel{margin:8px 0}.chatlog{padding:10px;max-height:60vh}.chatbubble{max-width:96%;padding:12px}.chatpanel{padding:15px}}
