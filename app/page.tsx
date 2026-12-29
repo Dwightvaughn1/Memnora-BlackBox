@@ -88,7 +88,7 @@ export default function Home() {
   async function runSuite(id:string) {
     setBusy(true);setError("");setNotice("");
     try {
-      const res=await fetch("/api/ledger",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"audit-suite",id})});
+      const res=await fetch("/api/ledger",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"audit-suite",id,mekoKey,datapack:datapack||"default"})});
       const d=await res.json() as {runs:Run[];error?:string};
       if(!res.ok||d.error)throw new Error(d.error||"Scenario creation failed.");
       setRuns(old=>[...d.runs,...old]);setSelected(d.runs[0].id);setSection("Results");setValid("");setNotice("Ten synthetic audit scenarios saved.");

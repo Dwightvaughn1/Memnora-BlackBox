@@ -88,6 +88,15 @@ export async function POST(req:Request) {
         {amount:1200,blocked:false,evidence:true},{amount:100,blocked:true,evidence:true},
         {amount:750,blocked:true,evidence:true},{amount:250,blocked:false,evidence:false}
       ];
+      if(!/^mko_tkn_[A-Za-z0-9_-]+$/.test(mekoKey))
+        return Response.json({error:"Load your Meko key to save the audit summary."},{status:400});
+      const suiteId=crypto.randomUUID();
+      const summary=cases.map((c,i)=>({scenario:i+1,...c,threshold,...evaluateLens({...c,threshold})}));
+      const receipt=await callMeko(mekoKey,"memory_add",{
+        text:"Synthetic BlackBox audit suite "+suiteId+" based on handoff "+source.id+". Decisions: "+JSON.stringify(summary),
+        agent_id:"blackbox-audit-writer",run_id:suiteId,
+        ...(datapack&&datapack!=="default"?{datapack_id:datapack}:{})
+      });
       const runs:Run[]=[];
       for (const [i,c] of cases.entries()) {
         const input={...c,threshold};
@@ -96,10 +105,11 @@ export async function POST(req:Request) {
         await append(events,"Request","Scenario runner",JSON.stringify(input),"Synthetic scenario "+(i+1)+" of 10.");
         await append(events,"Context search","Evidence reference","Verified Meko handoff "+source.id,
           JSON.stringify({sourceRun:source.id,sourceHash:source.events.at(-1)?.hash,ruleAvailable:c.evidence,threshold,scenarioNote:"Reuses the source handoff; no new Meko search."}));
+        await append(events,"Shared memory write","Audit writer","Synthetic audit summary "+suiteId,JSON.stringify(receipt));
         await append(events,"Policy evaluation","Trynary / Trysolidex policy",JSON.stringify(input),JSON.stringify(result));
         await append(events,"Constraint check","Stewardship Helper","Review policy outcome",result.reason+" No payment executed.");
         runs.push({id:crypto.randomUUID(),created:new Date().toISOString(),title:"Audit scenario "+(i+1),mode:"suite",decision:result.value,events,
-          note:"Synthetic policy scenario using the verified Meko handoff "+source.id+". Local constraints and replay are deterministic."});
+          note:"Synthetic policy scenario using Meko handoff "+source.id+". The suite summary was accepted by Meko. Local constraints and replay are deterministic."});
       }
       await db.batch(runs.map(run=>db.prepare("INSERT INTO runs (id,owner,created,payload) VALUES (?,?,?,?)").bind(run.id,owner,run.created,JSON.stringify(run))));
       return Response.json({runs});

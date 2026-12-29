@@ -28,6 +28,6 @@ export default function DemoView({hasKey,loadKey,busy,run,runs,inspect,suite}:{
     </div>
     {last&&<div className="panel info" style={{marginTop:16}}><h2>Latest handoff</h2><p>{last.note}</p><div className="resultactions"><button className="outline" onClick={()=>inspect(last.id)}>Inspect result</button>
       <button className="primary" disabled={busy} onClick={()=>suite(last.id)}>Create 10 audit scenarios</button></div>
-      <p className="note">Reuses this verified Meko handoff for ten synthetic policy decisions. The local policy tests include approval, review and rejection. Each scenario can be replayed without another Meko write.</p></div>}
+      <p className="note">Reuses this verified Meko handoff for ten synthetic policy decisions and saves their summary to Meko. Load the key above first. Each scenario can be replayed without another Meko write.</p></div>}
   </>;
 }

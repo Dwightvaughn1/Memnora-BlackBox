@@ -79,8 +79,8 @@ checks input validity, explicit constraints, evidence and the threshold.
 The implementation is a deterministic policy evaluator. Its synthetic
 blocked-recipient rule is a local test constraint. The original handoff
 writes and retrieves a rule from Meko. The ten scenarios reuse that
-verified handoff and record local traces referencing its hash. They do not
-make ten independent Meko searches or create Meko-native trace records.
+verified handoff and record local traces referencing its hash. A summary of all ten decisions is written to Meko in one memory operation.
+The scenarios do not make ten independent Meko searches or create Meko-native trace records.
 Replay recomputes the local decision without external actions. No payment
 is executed. Hash chains are local integrity checks, not external signatures.
 
