@@ -103,7 +103,7 @@ export default function Home() {
       const res=await fetch("/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({first,second,prompt,parent})});
       const d=await res.json() as {run:Run;error?:string};
       if(!res.ok||d.error)throw new Error(d.error||"Feedback exchange failed.");
-      setRuns(old=>[d.run,...old]);setSelected(d.run.id);setSection("AI chat");setValid("");setNotice("");return true;
+      setRuns(old=>[d.run,...old]);setSelected(d.run.id);setSection("AI chat");setValid("");setNotice("");return !d.run.note.startsWith("Exchange incomplete");
     }catch(e){setError(e instanceof Error?e.message:"Feedback exchange failed.");return false;}finally{setBusy(false);}
   }
   async function runSuite(id:string) {

@@ -1,6 +1,7 @@
 import {env} from "cloudflare:workers";
 import {getChatGPTUser} from "../../chatgpt-auth";
 import {addConnection,connectionRows,removeConnection,replaceConnectionKey,connectionSecret,connectionProviders,keyRows,readProvider,type ConnectionProvider} from "../../../lib/provider-vault";
+import {parseKeyInput} from "../../../lib/key-input";
 import {defaultModels,checkConnection} from "../../../lib/feedback";
 export const dynamic="force-dynamic";
 function configuredKey(p:string) {
@@ -23,13 +24,22 @@ export async function POST(req:Request) {
     return Response.json({error:"Invalid request."},{status:403});
   try {
     const b=await req.json() as {action?:string;id?:string;name?:string;provider?:ConnectionProvider;model?:string;key?:string;legacy?:string};
-    if(b.action==="replace"&&typeof b.id==="string") {
+    if((b.action==="replace"||b.action==="replace-test")&&typeof b.id==="string") {
       if(!env.BLACKBOX_VAULT_KEY)return Response.json({error:"Key storage unavailable."},{status:503});
-      if(!(await connectionRows(env.DB,user.userId)).some(c=>c.id===b.id))return Response.json({error:"Connection not found."},{status:404});
-      const key=b.key?.trim();
-      if(!key||key.length<12||key.length>512||/\s/.test(key))return Response.json({error:"Enter the full API key."},{status:400});
-      await replaceConnectionKey(env.DB,env.BLACKBOX_VAULT_KEY,user.userId,b.id,key);
-      return Response.json({ok:true});
+      const connection=(await connectionRows(env.DB,user.userId)).find(c=>c.id===b.id);
+      if(!connection)return Response.json({error:"Connection not found."},{status:404});
+      const parsed=parseKeyInput(b.key||"",connection.provider);
+      if(parsed.error)return Response.json({error:parsed.error},{status:400});
+      let message="Key replaced.";
+      if(b.action==="replace-test") {
+        try {
+          const result=await checkConnection(connection,parsed.key);
+          if(!result.ok)return Response.json({error:result.message+" The saved key was left unchanged."},{status:400});
+          message=result.message;
+        }catch{return Response.json({error:"Could not reach the provider. The saved key was left unchanged."},{status:503});}
+      }
+      await replaceConnectionKey(env.DB,env.BLACKBOX_VAULT_KEY,user.userId,b.id,parsed.key);
+      return Response.json({ok:true,message});
     }
     if(b.action==="test"&&typeof b.id==="string") {
       const c=(await connectionRows(env.DB,user.userId)).find(x=>x.id===b.id);
@@ -48,8 +58,9 @@ export async function POST(req:Request) {
     const legacyProvider=b.provider==="xai"?"grok":b.provider;
     const key=b.legacy===legacyProvider && ["openai","grok","groq","gemini"].includes(b.legacy)
       ?(await readProvider(env.DB,env.BLACKBOX_VAULT_KEY,user.userId,b.legacy as "openai"|"grok"|"groq"|"gemini"))||configuredKey(b.legacy):b.key?.trim();
-    if(!key||key.length<12||key.length>512||/\s/.test(key))return Response.json({error:"Enter the full API key."},{status:400});
-    const connection=await addConnection(env.DB,env.BLACKBOX_VAULT_KEY,user.userId,{name:b.name.trim(),provider:b.provider,model},key);
+    const parsed=parseKeyInput(key||"",b.provider);
+    if(parsed.error)return Response.json({error:parsed.error},{status:400});
+    const connection=await addConnection(env.DB,env.BLACKBOX_VAULT_KEY,user.userId,{name:b.name.trim(),provider:b.provider,model},parsed.key);
     return Response.json({connection});
   }catch{return Response.json({error:"Could not update connection."},{status:400});}
 }

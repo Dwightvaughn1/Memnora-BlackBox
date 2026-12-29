@@ -23,6 +23,29 @@ export function ChatTranscript({run}:{run:Run}) {
     {run.note.startsWith("Exchange incomplete")&&<div className="alert">{run.note}</div>}
   </div>;
 }
+function RepairConnection({space}:{space:Connection}) {
+  const [key,setKey]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState("");
+  async function repair() {
+    setBusy(true);setMessage("");
+    try {
+      const r=await fetch("/api/connections",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"replace-test",id:space.id,key})});
+      const d=await r.json() as {error?:string;message?:string};
+      if(!r.ok)throw new Error(d.error||"Could not check the key.");
+      setKey("");setMessage("Key saved. "+(d.message||"Provider accepted the key."));
+    }catch(e){setMessage(e instanceof Error?e.message:"Could not check the key.");}finally{setBusy(false);}
+  }
+  return <div className="outcomebox">
+    <h3>Repair {space.provider} connection</h3>
+    <p>Paste the full API secret for {space.name}. Include the existing prefix once. BlackBox will check it with the provider before replacing the saved key.</p>
+    <form onSubmit={e=>{e.preventDefault();repair();}}>
+      <label className="connectlabel">Full API secret<input type="password" autoComplete="off" value={key} onChange={e=>setKey(e.target.value)}/></label>
+      <button className="primary" disabled={busy||!key.trim()}>{busy?"Checking…":"Check and save key"}</button>
+    </form>
+    {message&&<p role="status">{message}</p>}
+  </div>;
+}
 export default function AIChatView({runs,selected,busy,send,select,openSpaces}:{runs:Run[];selected:string;busy:boolean;send:(a:string,b:string,prompt:string,parent?:string)=>Promise<boolean>;select:(id:string)=>void;openSpaces:()=>void}) {
   const [spaces,setSpaces]=useState<Connection[]>([]);
   const [first,setFirst]=useState("");
@@ -50,6 +73,7 @@ export default function AIChatView({runs,selected,busy,send,select,openSpaces}:{
   const conversations=exchanges.filter(r=>!rootIds.has(r.id));
   const currentTurns=current?turns(current):[];
   const canContinue=!!current&&currentTurns.length===3;
+  const failedSpace=current?.note.includes("HTTP 401")?spaces.find(c=>c.id===(current.note.includes("Feedback turn")?second:first)):undefined;
   function pick(id:string) {
     setThread(id);setDraft("");setNotice("");
     const r=exchanges.find(x=>x.id===id),t=r?turns(r):[];
@@ -73,6 +97,7 @@ export default function AIChatView({runs,selected,busy,send,select,openSpaces}:{
       <div className="chatlog" aria-live="polite">
         {history.length?history.map(r=><ChatTranscript key={r.id} run={r}/>):<p className="note">Enter a starting prompt. The first model answers, the second gives feedback, and the first replies.</p>}
       </div>
+      {failedSpace&&<RepairConnection key={failedSpace.id} space={failedSpace}/>}
       <form onSubmit={e=>{e.preventDefault();submit();}}>
         <label className="connectlabel">{canContinue?"Follow-up message":"Starting message"}<textarea rows={3} maxLength={4000} value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Write a message to the models…"/></label>
         <button className="primary" disabled={busy||!first||!second||first===second||!draft.trim()}>{busy?"Models exchanging messages…":"Send to models"}</button>
