@@ -1,0 +1,43 @@
+import {env} from "cloudflare:workers";
+import {getChatGPTUser} from "../../chatgpt-auth";
+import {connectionRows,connectionSecret} from "../../../lib/provider-vault";
+import {askModel,type Turn} from "../../../lib/feedback";
+import {append,digest,redact,type EventRecord,type Run} from "../../../lib/ledger";
+export const dynamic="force-dynamic";
+export async function POST(req:Request) {
+  const user=await getChatGPTUser();
+  if(!user||!env.DB||!env.BLACKBOX_VAULT_KEY)return Response.json({error:"Sign in and configure key storage first."},{status:401});
+  if(!req.headers.get("content-type")?.includes("application/json") || (req.headers.get("origin")&&req.headers.get("origin")!==new URL(req.url).origin))
+    return Response.json({error:"Invalid request."},{status:403});
+  try {
+    const b=await req.json() as {first?:string;second?:string;prompt?:string};
+    if(!b.first||!b.second||b.first===b.second||typeof b.prompt!=="string"||!b.prompt.trim()||b.prompt.length>4000)
+      return Response.json({error:"Choose two different spaces and enter a prompt up to 4,000 characters."},{status:400});
+    const all=await connectionRows(env.DB,user.userId), a=all.find(c=>c.id===b.first), z=all.find(c=>c.id===b.second);
+    if(!a||!z)return Response.json({error:"A selected space was not found."},{status:404});
+    const ka=await connectionSecret(env.DB,env.BLACKBOX_VAULT_KEY,user.userId,a.id);
+    const kz=await connectionSecret(env.DB,env.BLACKBOX_VAULT_KEY,user.userId,z.id);
+    const clean=(s:string)=>redact(s.split(ka).join("[REDACTED]").split(kz).join("[REDACTED]"));
+    const prompt=clean(b.prompt.trim()), turns:Turn[]=[], events:EventRecord[]=[];
+    let failure="";
+    await append(events,"Exchange request","BlackBox",prompt,JSON.stringify({first:a.name,second:z.name}));
+    try {
+      const one=await askModel(a,ka,prompt);
+      one.response=clean(one.response);turns.push(one);
+      const two=await askModel(z,kz,"Review this peer response to the original task. Give feedback and a follow-up prompt for the first model.\n"+JSON.stringify({task:prompt,peer:one.response}));
+      two.response=clean(two.response);turns.push(two);
+      const three=await askModel(a,ka,"Respond to the peer's feedback and follow-up. Revise your answer if warranted and explain briefly.\n"+JSON.stringify({task:prompt,previous:one.response,feedback:two.response}));
+      three.response=clean(three.response);turns.push(three);
+    } catch(e) {
+      failure=e instanceof Error&&/^Provider returned (HTTP \d+|no text\.)$/.test(e.message)?e.message:"A provider request failed or timed out.";
+    }
+    for(const t of turns) {
+      t.prompt=clean(t.prompt);
+      await append(events,"Model turn",t.name,t.prompt,JSON.stringify({...t,prompt:undefined,promptHash:await digest(t.prompt)}));
+    }
+    await append(events,"Exchange outcome","BlackBox",JSON.stringify({turns:turns.length}),failure||"Three turns completed. Peer feedback is not independent proof.");
+    const run:Run={id:crypto.randomUUID(),created:new Date().toISOString(),title:a.name+" ↔ "+z.name,mode:"exchange",decision:0,events,note:failure?"Exchange incomplete. "+failure:"Two-model feedback exchange completed."};
+    await env.DB.prepare("INSERT INTO runs (id,owner,created,payload) VALUES (?,?,?,?)").bind(run.id,user.userId,run.created,JSON.stringify(run)).run();
+    return Response.json({run});
+  }catch{return Response.json({error:"Could not record the exchange."},{status:400});}
+}

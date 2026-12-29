@@ -31,3 +31,31 @@ export async function deleteProvider(db:D1Database,owner:string,provider:Provide
   await keyRows(db,owner);
   await db.prepare("DELETE FROM provider_keys WHERE owner=? AND provider=?").bind(owner,provider).run();
 }
+
+export const connectionProviders=["openai","xai","groq","gemini"] as const;
+export type ConnectionProvider=typeof connectionProviders[number];
+export type Connection={id:string;name:string;provider:ConnectionProvider;model:string;created:string};
+export async function connectionRows(db:D1Database,owner:string):Promise<Connection[]> {
+  await db.prepare("CREATE TABLE IF NOT EXISTS model_connections (id TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, ciphertext TEXT NOT NULL, iv TEXT NOT NULL, created TEXT NOT NULL)").run();
+  return (await db.prepare("SELECT id,name,provider,model,created FROM model_connections WHERE owner=? ORDER BY created").bind(owner).all<Connection>()).results;
+}
+export async function addConnection(db:D1Database,secret:string,owner:string,details:Omit<Connection,"id"|"created">,value:string) {
+  await connectionRows(db,owner);
+  const id=crypto.randomUUID(), created=new Date().toISOString(), iv=crypto.getRandomValues(new Uint8Array(12));
+  const key=await vaultKey(secret);
+  const data=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:enc.encode(owner+":"+id)},key,enc.encode(value));
+  await db.prepare("INSERT INTO model_connections(id,owner,name,provider,model,ciphertext,iv,created) VALUES(?,?,?,?,?,?,?,?)")
+    .bind(id,owner,details.name,details.provider,details.model,base64(new Uint8Array(data)),base64(iv),created).run();
+  return {id,created,...details};
+}
+export async function connectionSecret(db:D1Database,secret:string,owner:string,id:string) {
+  const row=await db.prepare("SELECT ciphertext,iv FROM model_connections WHERE owner=? AND id=?").bind(owner,id).first<{ciphertext:string;iv:string}>();
+  if(!row)throw new Error("Connection not found.");
+  const key=await vaultKey(secret);
+  const data=await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes(row.iv),additionalData:enc.encode(owner+":"+id)},key,bytes(row.ciphertext));
+  return new TextDecoder().decode(data);
+}
+export async function removeConnection(db:D1Database,owner:string,id:string) {
+  await connectionRows(db,owner);
+  await db.prepare("DELETE FROM model_connections WHERE owner=? AND id=?").bind(owner,id).run();
+}

@@ -136,3 +136,9 @@ across browser refreshes and sign-ins until deleted or replaced, or until the
 hosting database is removed. Back up the encryption secret separately before
 moving the database. Keys already entered into an older temporary form cannot
 be recovered by the server. Save them once in the new form.
+
+### Named model spaces and feedback
+
+Open **Model spaces** to create named connections using OpenAI, xAI Grok, Groq or Gemini. Each saved connection has its own model ID and encrypted key. Existing saved provider keys can be copied into a named space using the on-screen buttons. Connections are scoped to the signed-in workspace owner and persist in the database until deleted.
+
+Choose two spaces and a starting prompt to run a feedback exchange. The first model answers, the second reviews the answer and proposes a follow-up, and the first responds to that feedback. Up to three billable API calls are made. The Results Observatory records the visible prompts, responses, provider response IDs and linked event hashes. Agreement and feedback do not establish correctness. No model tools or actions are executed.

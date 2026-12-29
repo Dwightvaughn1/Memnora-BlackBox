@@ -6,10 +6,11 @@ import ResultsView from "./ResultsView";
 import HealthView from "./HealthView";
 import DemoView from "./DemoView";
 import ModelReviewView from "./ModelReviewView";
+import ModelSpacesView from "./ModelSpacesView";
 
-type Section = "Model review" | "Hackathon demo" | "Live status" | "Results" | "Overview" | "Hot Ledger" | "Cold Ledger" | "Memory" | "Architecture" | "Connection";
+type Section = "Model spaces" | "Model review" | "Hackathon demo" | "Live status" | "Results" | "Overview" | "Hot Ledger" | "Cold Ledger" | "Memory" | "Architecture" | "Connection";
 const nav: {name:Section; icon:typeof Activity}[] = [
-  {name:"Overview",icon:Activity},{name:"Hackathon demo",icon:Play},{name:"Results",icon:FileText},{name:"Model review",icon:ShieldCheck},{name:"Live status",icon:Activity},{name:"Hot Ledger",icon:Radio},{name:"Cold Ledger",icon:Archive},
+  {name:"Overview",icon:Activity},{name:"Hackathon demo",icon:Play},{name:"Results",icon:FileText},{name:"Model spaces",icon:Layers3},{name:"Model review",icon:ShieldCheck},{name:"Live status",icon:Activity},{name:"Hot Ledger",icon:Radio},{name:"Cold Ledger",icon:Archive},
   {name:"Memory",icon:Database},{name:"Architecture",icon:GitBranch},{name:"Connection",icon:LockKeyhole}
 ];
 const initialPrompt="Retrieve the Memnora BlackBox payment approval rule. Can a $750 payment proceed without human approval?";
@@ -95,6 +96,15 @@ export default function Home() {
       setRuns(old=>[d.run,...old]);setSelected(d.run.id);setSection("Results");setValid("");setNotice("Model comparison saved.");
     }catch(e){setError(String(e instanceof Error?e.message:e));}finally{setBusy(false);}
   }
+  async function runFeedback(first:string,second:string,prompt:string) {
+    setBusy(true);setError("");setNotice("");
+    try {
+      const res=await fetch("/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({first,second,prompt})});
+      const d=await res.json() as {run:Run;error?:string};
+      if(!res.ok||d.error)throw new Error(d.error||"Feedback exchange failed.");
+      setRuns(old=>[d.run,...old]);setSelected(d.run.id);setSection("Results");setValid("");setNotice(d.run.note);
+    }catch(e){setError(e instanceof Error?e.message:"Feedback exchange failed.");}finally{setBusy(false);}
+  }
   async function runSuite(id:string) {
     setBusy(true);setError("");setNotice("");
     try {
@@ -148,6 +158,7 @@ export default function Home() {
       <div className="content">
         {error&&<div className="alert" role="alert">{error}{error.includes("Sign in to access")&&<div className="actions"><a className="primary" href="/signin-with-chatgpt?return_to=%2F" target="_top">Sign in with ChatGPT</a></div>}</div>}
         {notice&&<div className="success" role="status"><Check size={16}/>{notice}<button onClick={()=>setNotice("")} aria-label="Dismiss"><X size={15}/></button></div>}
+        <div hidden={section!=="Model spaces"}><ModelSpacesView runs={runs} busy={busy} run={runFeedback} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/></div>
         <div hidden={section!=="Model review"}><ModelReviewView runs={runs} busy={busy} complete={runModelReview} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/></div>
         {section==="Hackathon demo"&&<DemoView hasKey={!!mekoKey.trim()} loadKey={key=>{setMekoKey(key);setDatapack("default");}} busy={busy} run={runHandoff} suite={runSuite} runs={runs} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/>}
         {section==="Live status"&&<HealthView runs={runs} observe={observeMemnora} busy={busy} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/>}
