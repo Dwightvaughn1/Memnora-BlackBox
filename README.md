@@ -59,4 +59,3 @@ Connection page. Do not commit keys or database contents.
 
 This hosted workspace remains private. A public source repository and
 hackathon submission have not been published by the application.
-

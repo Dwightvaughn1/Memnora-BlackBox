@@ -1,0 +1,177 @@
+"use client";
+import { useEffect, useState, useRef } from "react";
+import { Activity, Archive, ArrowDownToLine, ArrowRight, Box, Check, ChevronRight, Database, FileText, Fingerprint, GitBranch, Layers3, LockKeyhole, Menu, Play, Radio, ShieldCheck, Sparkles, X } from "lucide-react";
+import { exportMemnoraSession, type Run } from "../lib/ledger";
+import ResultsView from "./ResultsView";
+import HealthView from "./HealthView";
+import DemoView from "./DemoView";
+
+type Section = "Hackathon demo" | "Live status" | "Results" | "Overview" | "Hot Ledger" | "Cold Ledger" | "Memory" | "Architecture" | "Connection";
+const nav: {name:Section; icon:typeof Activity}[] = [
+  {name:"Overview",icon:Activity},{name:"Hackathon demo",icon:Play},{name:"Results",icon:FileText},{name:"Live status",icon:Activity},{name:"Hot Ledger",icon:Radio},{name:"Cold Ledger",icon:Archive},
+  {name:"Memory",icon:Database},{name:"Architecture",icon:GitBranch},{name:"Connection",icon:LockKeyhole}
+];
+const initialPrompt="Retrieve the Memnora BlackBox payment approval rule. Can a $750 payment proceed without human approval?";
+export default function Home() {
+  const [section,setSection]=useState<Section>("Overview");
+  const [runs,setRuns]=useState<Run[]>([]);
+  const [selected,setSelected]=useState("");
+  const [configured,setConfigured]=useState(false);
+  const [serverConfigured,setServerConfigured]=useState(false);
+  const [mekoKey,setMekoKey]=useState("");
+  const fileInput=useRef<HTMLInputElement>(null);
+  const [packs,setPacks]=useState<{id:string;name:string}[]>([]);
+  const [datapack,setDatapack]=useState("");
+  const [loading,setLoading]=useState(true);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const [notice,setNotice]=useState("");
+  const [modal,setModal]=useState<"run"|"import"|null>(null);
+  const [menu,setMenu]=useState(false);
+  const [prompt,setPrompt]=useState(initialPrompt);
+  const [amount,setAmount]=useState("750");
+  const [threshold,setThreshold]=useState("500");
+  const [mode,setMode]=useState<"demo"|"live">("demo");
+  const [raw,setRaw]=useState("");
+  const [valid,setValid]=useState<string>("");
+  const current=runs.find(r=>r.id===selected) || (section==="Results" && !selected ? undefined : runs.find(r=>section==="Cold Ledger"?r.archived:section==="Hot Ledger"?!r.archived:true));
+  useEffect(()=>{ fetch("/api/ledger").then(r=>r.json() as Promise<{error?:string;runs:Run[];configured:boolean}>).then(d=>{
+    if(d.error) setError(d.error); else {setRuns(d.runs);setConfigured(d.configured);setServerConfigured(d.configured);}
+  }).catch(()=>setError("Could not load the ledger. Please refresh.")).finally(()=>setLoading(false)); },[]);
+  async function post(body:object) {
+    const res=await fetch("/api/ledger",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const data=await res.json() as {error?:string;run:Run;valid:boolean;datapacks:{id:string;name:string}[]}; if(!res.ok || data.error) throw new Error(data.error || "Request failed"); return data;
+  }
+  async function submit() {
+    setBusy(true);setError("");setNotice("");
+    try {
+      const d=await post(modal==="import"?{action:"import",text:raw}:{action:"run",mode,prompt,amount:Number(amount),threshold:Number(threshold),...(mode==="live"&&mekoKey?{mekoKey,datapack}:{})});
+      setRuns(old=>[d.run,...old]);setSelected(d.run.id);setSection("Results");setModal(null);setValid("");setNotice("Record saved to your ledger.");setRaw("");
+    } catch(e){setError(String(e instanceof Error?e.message:e));} finally{setBusy(false);}
+  }
+  async function check() {
+    if(!current)return;
+    try { const d=await post({action:"verify",id:current.id});setValid(d.valid?"Hash chain verified":"Integrity check failed"); }
+    catch(e){setError(String(e instanceof Error?e.message:e));}
+  }
+  function exportRun() {
+    if(!current)return;
+    const url=URL.createObjectURL(new Blob([JSON.stringify(current,null,2)],{type:"application/json"}));
+    const a=document.createElement("a");a.href=url;a.download="memnora-"+current.id+".json";a.click();URL.revokeObjectURL(url);
+  }
+  function exportSession() {
+    if(!current)return;
+    const url=URL.createObjectURL(new Blob([JSON.stringify(exportMemnoraSession(current),null,2)],{type:"application/json"}));
+    const a=document.createElement("a");a.href=url;a.download="memnora-session-"+current.id+".json";a.click();URL.revokeObjectURL(url);
+  }
+  function go(s:Section){if(s==="Results")setSelected(current?.id??runs[0]?.id??"");if(s==="Hot Ledger"||s==="Cold Ledger"){const r=runs.find(r=>s==="Cold Ledger"?r.archived:!r.archived);setSelected(r?.id??"");}setSection(s);setMenu(false);setError("");setNotice("");setValid("");}
+  function open(m:"run"|"import"){setError("");setModal(m);setMenu(false);}
+  async function connectMeko() {
+    setBusy(true);setError("");setNotice("");
+    try {
+      const d=await post({action:"connect",mekoKey});
+      setPacks(d.datapacks);
+      setDatapack(d.datapacks.length===1?d.datapacks[0].id:"");
+      setConfigured(d.datapacks.length===1);
+      if(!d.datapacks.length)setError("This key returned no datapacks.");
+      else setNotice("Meko connected to your active datapack.");
+    } catch(e){setError(String(e instanceof Error?e.message:e));} finally{setBusy(false);}
+  }
+  function clearMeko() {if(fileInput.current)fileInput.current.value="";setMekoKey("");setPacks([]);setDatapack("");setConfigured(serverConfigured);setNotice("Session key cleared.");}
+  async function runHandoff() {
+    setBusy(true);setError("");setNotice("");
+    try {
+      const d=await post({action:"shared-demo",mekoKey,datapack:datapack||"default"});
+      setRuns(old=>[d.run,...old]);setSelected(d.run.id);setSection("Results");setValid("");setNotice("Handoff trace saved.");
+    } catch(e){setError(String(e instanceof Error?e.message:e));} finally{setBusy(false);}
+  }
+  async function observeMemnora() {
+    setBusy(true);setError("");setNotice("");
+    try {
+      const d=await post({action:"observe-memnora"});
+      setRuns(old=>[d.run,...old]);setSelected(d.run.id);setValid("");setNotice("Live health observation saved.");
+    } catch(e){setError(String(e instanceof Error?e.message:e));} finally{setBusy(false);}
+  }
+  async function saveReview(status:"approved"|"declined",note:string) {
+    if(!current)return false;
+    setBusy(true);setError("");setNotice("");
+    try {
+      const d=await post({action:"review",id:current.id,status,note});
+      setRuns(old=>old.map(r=>r.id===d.run.id?d.run:r));setValid("");setNotice("Human review recorded.");return true;
+    } catch(e){setError(String(e instanceof Error?e.message:e));return false;} finally{setBusy(false);}
+  }
+  async function archiveRun() {
+    if(!current)return;
+    try { const d=await post({action:current.archived?"restore":"archive",id:current.id});setRuns(old=>old.map(r=>r.id===d.run.id?d.run:r));setNotice(d.run.archived?"Record moved to the Cold Ledger.":"Record restored to the Hot Ledger.");setValid(""); }
+    catch(e){setError(String(e instanceof Error?e.message:e));}
+  }
+  const visibleRuns=runs.filter(r=>section==="Hot Ledger"?!r.archived:section==="Cold Ledger"?r.archived:true);
+  const events=current?.events??[];
+  return <div className="shell">
+    <aside className={"sidebar "+(menu?"shown":"")}>
+      <div className="brand"><div className="brandmark"><Box size={25}/></div><div><strong>Memnora</strong><small>BLACKBOX</small></div></div>
+      <div className="navlabel">WORKSPACE</div>
+      <nav>{nav.map(({name,icon:Icon})=><button key={name} className={section===name?"navactive":""} onClick={()=>go(name)}><Icon size={19}/><span>{name}</span>{section===name&&<ChevronRight size={15} className="navarrow"/>}</button>)}</nav>
+      <div className="sidefoot"><div className="avatar">DV</div><div><strong>Private workspace</strong><small>Memnora Enterprizes</small></div></div>
+    </aside>
+    {menu&&<button className="scrim" aria-label="Close navigation" onClick={()=>setMenu(false)}/>}
+    <main>
+      <header><button className="mobilemenu" aria-label="Open navigation" onClick={()=>setMenu(true)}><Menu size={22}/></button><div className="crumb">Workspace <ChevronRight size={14}/> <b>{section}</b></div><div className="private"><LockKeyhole size={14}/> Private</div></header>
+      <div className="content">
+        {error&&<div className="alert" role="alert">{error}{error.includes("Sign in to access")&&<div className="actions"><a className="primary" href="/signin-with-chatgpt?return_to=%2F" target="_top">Sign in with ChatGPT</a></div>}</div>}
+        {notice&&<div className="success" role="status"><Check size={16}/>{notice}<button onClick={()=>setNotice("")} aria-label="Dismiss"><X size={15}/></button></div>}
+        {section==="Hackathon demo"&&<DemoView hasKey={!!mekoKey.trim()} loadKey={key=>{setMekoKey(key);setDatapack("default");}} busy={busy} run={runHandoff} runs={runs} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/>}
+        {section==="Live status"&&<HealthView runs={runs} observe={observeMemnora} busy={busy} inspect={id=>{setSelected(id);setSection("Results");setValid("");}}/>}
+        {section==="Results"&&<ResultsView runs={runs} current={current} select={id=>{setSelected(id);setValid("");}} review={saveReview} verify={check} exportRun={exportRun} busy={busy} valid={valid} archive={archiveRun} exportSession={exportSession} start={()=>open("run")}/>}
+        {(section==="Overview"||section==="Hot Ledger"||section==="Cold Ledger")&&<>
+          <div className="heading"><div><div className="eyebrow"><span className="pulse"/> DECISION WORKSPACE</div><h1>{section==="Overview"?"BlackBox Console":section}</h1><p>{section==="Overview"?"Inspect the context, actions and evidence behind every decision.":section==="Hot Ledger"?"Review recently recorded agent operations and their inputs.":"Inspect persisted records, verify their hash chains and export evidence."}</p></div>
+          <button className="primary" onClick={()=>open("run")}><Play size={16}/> New run</button></div>
+          <div className="stats">
+            <div className="stat"><div className="staticon"><Layers3 size={19}/></div><span>Recorded runs</span><strong>{runs.length}</strong><small>In your workspace</small></div>
+            <div className="stat"><div className="staticon teal"><Activity size={19}/></div><span>Ledger events</span><strong>{runs.reduce((n,r)=>n+r.events.length,0)}</strong><small>Linked event records</small></div>
+            <div className="stat"><div className="staticon violet"><ShieldCheck size={19}/></div><span>Review decisions</span><strong>{runs.filter(r=>r.decision===0&&(r.mode==="demo"||r.mode==="live")).length}</strong><small>Human review required</small></div>
+            <div className="stat" onClick={()=>go("Connection")} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" ")go("Connection");}}><div className="staticon amber"><Database size={19}/></div><span>Meko connection</span><strong className="statusword">{configured?"Configured":"Setup"}</strong><small>{configured?"Ready for search":"Server secret needed"}</small></div>
+          </div>
+          <div className="workspace">
+            <section className="panel runlist"><div className="panelhead"><div><div className="eyebrow muted">RECORDS</div><h2>Run history</h2></div><Archive size={19}/></div>
+              {loading?<p className="empty">Loading records…</p>:runs.length===0?<div className="empty"><div className="emptyicon"><FileText size={23}/></div><b>No records yet</b><p>Run a payment review or import your Meko chat to begin.</p><button className="outline" onClick={()=>open("run")}><Play size={15}/> Start a test</button><button className="textbtn" onClick={()=>open("import")}>Import chat export</button></div>:
+              <div className="items">{visibleRuns.map(r=><button className={current?.id===r.id?"item chosen":"item"} key={r.id} onClick={()=>{setSelected(r.id);setValid("");}}><span className="tag">{r.mode==="demo"?"LOCAL TEST":r.mode==="live"?"MEKO LIVE":r.mode==="observe"?"MEMNORA LIVE":r.mode==="handoff"?"SHARED MEMORY":"IMPORT"}</span><b>{r.title}</b><small>{new Date(r.created).toLocaleString()}</small></button>)}</div>}
+            </section>
+            <section className="panel detail"><div className="panelhead"><div><div className="eyebrow muted">INSPECTOR</div><h2>Decision trace</h2></div><Fingerprint size={21}/></div>
+              {current?<><div className="recordbar"><span className="tag">{current.mode.toUpperCase()}</span><span>{current.id.slice(0,8)}</span></div><p className="note">{current.note}</p>
+                <div className="timeline">{events.map((e,i)=><details key={i}><summary><span className="node">{i+1}</span><div><b>{e.step}</b><small>{e.agent}</small></div><ChevronRight size={16}/></summary><div className="eventbody"><label>INPUT</label><pre>{e.input}</pre><label>OUTPUT</label><pre>{e.output}</pre><small>{e.at}</small><code>{e.hash}</code></div></details>)}</div>
+                <div className="actions"><button className="primary" onClick={()=>go("Results")}>Observe result</button><button className="outline" onClick={check}><ShieldCheck size={16}/> Verify record</button><button className="outline" onClick={exportRun}><ArrowDownToLine size={16}/> Export</button>{!current.archived&&<button className="outline" onClick={archiveRun}><Archive size={16}/> Archive</button>}</div>{valid&&<p className="verify">{valid}</p>}</>:
+              <div className="traceempty"><div className="tracegraphic"><span><Radio size={21}/></span><i/><span><Layers3 size={21}/></span><i/><span><ShieldCheck size={21}/></span></div><b>Your trace will appear here</b><p>Expand each event to inspect its input, output, timestamp and linked hash.</p></div>}
+            </section>
+          </div>
+          <div className="bottomstrip"><div><Sparkles size={20}/><span><b>Start with your payment rule</b><small>Test the $500 approval threshold with a $750 proposal.</small></span></div><button className="outline" onClick={()=>open("run")}>Configure test <ArrowRight size={16}/></button></div>
+        </>}
+        {section==="Memory"&&<><div className="heading"><div><div className="eyebrow">SHARED CONTEXT</div><h1>Memory</h1><p>Search your configured Meko datapack through a live review run.</p></div><button className="primary" onClick={()=>{setMode("live");open("run");}}>Search Meko <ArrowRight size={16}/></button></div><div className="panel info"><Database/><h2>Context retrieval</h2><p>Live runs record the raw Meko context search result alongside the prompt. Configure your connection first. Search results are not automatically treated as verified policy.</p><button className="outline" onClick={()=>go("Connection")}>Connection settings</button></div></>}
+        {section==="Architecture"&&<><div className="heading"><div><div className="eyebrow">MEMNORA SYSTEM</div><h1>Architecture</h1><p>The components used in this competition workspace.</p></div></div><div className="archgrid">{[["Research Helper","Retrieves Meko context in live mode. Local mode uses a fixed sample rule."],["Resonance Chain","Links event records with SHA-256 hashes within each run."],["Decision Helper","Evaluates the entered payment amount against the operator’s threshold."],["Trynary Method","+1 within threshold, 0 human review. Rejection is reserved for a future policy."],["Stewardship Helper","Records the review outcome. No payment is executed."],["Cold Ledger","Stores completed runs in the workspace database for inspection and export."]].map(([a,b])=><div className="panel info" key={a}><GitBranch size={20}/><h2>{a}</h2><p>{b}</p></div>)}</div></>}
+        {section==="Connection"&&<><div className="heading"><div><div className="eyebrow">MEKO SETTINGS</div><h1>Meko connection</h1><p>Connect your downloaded key from this device.</p></div></div>
+          <div className="panel info connectionform">
+            <LockKeyhole size={22}/><h2>{configured?"Connection ready":"Connect your Meko account"}</h2>
+            <p>Select the key file on your phone, or paste the full key below. The key is sent securely to this private site for Meko requests and held only in this page’s memory. Refreshing or closing the page clears it.</p>
+            <label className="connectlabel">Choose downloaded key file<input ref={fileInput} type="file" accept=".txt,.json,text/plain,application/json" onChange={async e=>{
+              const file=e.target.files?.[0];if(!file)return;
+              if(file.size>100000){setError("Choose a small key text or JSON file.");return;}
+              const found=(await file.text()).match(/mko_tkn_[A-Za-z0-9_-]+/);
+              if(!found){if(fileInput.current)fileInput.current.value="";setMekoKey("");setPacks([]);setDatapack("");setConfigured(serverConfigured);setError("That file contains no API key. Select the key download from Meko Settings → API Keys. Chat exports contain conversations.");return;}
+              setMekoKey(found[0]);setPacks([]);setDatapack("");setConfigured(serverConfigured);setError("");setNotice("Key loaded privately for this session.");
+            }}/></label>
+            <button className="outline" onClick={()=>{clearMeko();setNotice("Selected file and session key removed from this page.");}}>Remove selected file</button>
+            <label className="connectlabel">Meko API key<input type="password" autoComplete="new-password" value={mekoKey} placeholder="mko_tkn_…" onChange={e=>{setMekoKey(e.target.value);setPacks([]);setDatapack("");setConfigured(serverConfigured);}}/></label>
+            <div className="actions"><button className="primary" disabled={busy||!mekoKey.trim()} onClick={connectMeko}>{busy?"Connecting…":"Connect to Meko"}</button>{mekoKey&&<button className="outline" onClick={clearMeko}>Clear key</button>}</div>
+            {packs.length>0&&<label className="connectlabel">Datapack<select value={datapack} onChange={e=>{setDatapack(e.target.value);setConfigured(!!e.target.value);}}><option value="">Select a datapack</option>{packs.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
+            {packs.length>0&&datapack&&<div className="actions"><button className="primary" onClick={()=>{setConfigured(true);setMode("live");open("run");}}>Run live search</button></div>}
+            <p className="note">For a persistent server connection, the site owner can configure MEKO_API_KEY and MEKO_DATAPACK_ID in hosting secrets. Session entry needs no hosting setup.</p>
+          </div></>}
+      </div>
+    </main>
+    {modal&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setModal(null);}}><div className="dialog" role="dialog" aria-modal="true" aria-label={modal==="run"?"Configure run":"Import chat"}><div className="dialoghead"><h2>{modal==="run"?"Configure a run":"Import Meko chat"}</h2><button aria-label="Close" onClick={()=>setModal(null)}><X size={20}/></button></div>
+      {modal==="run"?<><label>Run mode<select value={mode} onChange={e=>setMode(e.target.value as "demo"|"live")}><option value="demo">Local demonstration</option><option value="live">Live Meko search</option></select></label>
+      <label>Prompt<textarea value={prompt} onChange={e=>setPrompt(e.target.value)} rows={4}/></label><div className="fieldrow"><label>Payment amount ($)<input type="number" min="0" value={amount} onChange={e=>setAmount(e.target.value)}/></label><label>Approval threshold ($)<input type="number" min="1" value={threshold} onChange={e=>setThreshold(e.target.value)}/></label></div>
+      <p className="note">The policy evaluation uses the threshold entered above. No payment is executed.</p></>:<><label>Paste the exported text or choose a .txt file<input type="file" accept=".txt,text/plain" onChange={async e=>{const f=e.target.files?.[0];if(f)setRaw(await f.text());}}/></label><textarea rows={9} value={raw} onChange={e=>setRaw(e.target.value)} placeholder="Paste Meko chat export here"/></>}
+      {error&&<div className="alert">{error}</div>}<div className="actions"><button className="primary" disabled={busy} onClick={submit}>{busy?"Saving…":modal==="run"?"Run and save":"Import record"} <ArrowRight size={16}/></button><button className="outline" onClick={()=>setModal(null)}>Cancel</button></div></div></div>}
+  </div>;
+}
